@@ -130,7 +130,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
       ))}
       {owes && <div className="alert error" style={{ margin: 0 }}>{owes.name} owes {rs(owes.total)} from before · collect it in Cash → Customer dues</div>}
       <div className="caps muted">Time</div>
-      <Chips scroll options={DURATIONS.map((m) => [m, durLabel(m)])} value={mins} onChange={setMins} />
+      <Chips options={DURATIONS.map((m) => [m, durLabel(m)])} value={mins} onChange={setMins} />
       <div className="caps muted">F&amp;B before gaming</div>
       <Chips scroll options={FNB} value={fnbOther ? null : fnb} onChange={(v) => { setFnb(v); setFnbOther('') }} />
       <input className="gx-other" inputMode="numeric" value={fnbOther} placeholder="Other amount ₹"
