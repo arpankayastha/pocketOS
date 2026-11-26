@@ -161,6 +161,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
                   )
                 })}
               </div>
+              {ev.active && <TypedTime day={day} onPick={(t) => setSheet({ kind: 'book', slot: t })} toast={toast} />}
             </div>
             <div className="card gx-bookings">
               <div className="card-head"><h3>Booked <span className="muted">{dayBookings.length}</span></h3></div>
@@ -200,11 +201,14 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
         )
       })()}
       {sheet?.kind === 'book' && <BookSheet ev={ev} slot={sheet.slot} settings={settings} householdId={householdId} onClose={() => setSheet(null)} onDone={done}
-        freeHours={(() => { // how many hours in a row are free from this slot, up to the event's max
+        freeHours={(() => { // how many hours in a row are free from this start (any typed time too), up to the event's max
+          const sm = ev.slot_minutes * 60_000, last = slots.length ? slots[slots.length - 1].getTime() + sm : 0
           let n = 0
-          for (const t of slots.filter((x) => x >= sheet.slot)) {
-            if (n >= (ev.max_hours || 1) || bookings.filter((b) => covers(ev, b, t.getTime())).length >= ev.capacity) break
-            if (t.getTime() !== sheet.slot.getTime() + n * ev.slot_minutes * 60_000) break
+          while (n < (ev.max_hours || 1)) {
+            const w0 = sheet.slot.getTime() + n * sm, w1 = w0 + sm
+            if (last && w1 > last) break
+            const busy = bookings.filter((b) => { const b0 = new Date(b.slot_start).getTime(); return b0 < w1 && b0 + (b.hours || 1) * sm > w0 }).length
+            if (busy >= ev.capacity) break
             n++
           }
           return Math.max(1, n)
@@ -212,6 +216,23 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
       {sheet?.kind === 'event' && <EventSheet event={sheet.event} householdId={householdId} onClose={() => setSheet(null)}
         onDone={(msg, id) => { if (id) setEventId(id); done(msg) }} />}
     </section>
+  )
+}
+
+// Owner, 26 Nov: "8:30 ka karna hoga book ya 8:20 ka" — any start time, not only the hour tiles.
+function TypedTime({ day, onPick, toast }) {
+  const [time, setTime] = useState('')
+  const go = () => {
+    if (!time) return
+    const t = new Date(`${day}T${time}`)
+    if (t.getTime() < Date.now() - 15 * 60_000) { toast?.('That time has already gone'); return }
+    onPick(t)
+  }
+  return (
+    <div className="gx-typed-time">
+      <label>Or type a start time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+      <button type="button" className="btn" disabled={!time} onClick={go}>Book at {time || '…'}</button>
+    </div>
   )
 }
 

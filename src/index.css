@@ -1536,3 +1536,7 @@ html:fullscreen .pill-nav { display: none; }
 .gx-member { font-size: 12px; font-weight: 700; color: var(--pos); white-space: nowrap; }
 .member-box { display: grid; gap: 4px; }
 .gx-members { margin: 0; }
+
+/* Events: book at a typed start time (owner, 26 Nov) */
+.gx-typed-time { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: 12px; }
+.gx-typed-time label { margin: 0; }
