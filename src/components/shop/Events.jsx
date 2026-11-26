@@ -134,7 +134,15 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
       <div className="gx-col">
       {ev?.format === 'tournament' && <Entries ev={ev} settings={settings} householdId={householdId} toast={toast} />}
       {ev && ev.format !== 'tournament' && (<>
-        <Chips scroll options={eventDays(ev).map((d) => [d, dayChip(d)])} value={day} onChange={setDay} />
+        {/* Owner, 26 Nov ("jo date chali gayi hai woh kyu dikha raha hai"): only today and later days; once the
+            event is over, its days stay as history under an "Event ended" note. */}
+        {(() => {
+          const today = ymd(new Date()), all = eventDays(ev), ahead = all.filter((d) => d >= today)
+          return (<>
+            {!ahead.length && all.length > 0 && <div className="alert" style={{ margin: 0 }}>Event ended on {dayChip(all[all.length - 1])} · past days shown as history{admin ? ' · Edit the dates to run it again' : ''}</div>}
+            <Chips scroll options={(ahead.length ? ahead : all).map((d) => [d, dayChip(d)])} value={day} onChange={setDay} />
+          </>)
+        })()}
         {(() => {
           // Owner, 14 Oct (too many buttons): the day's hours as a grid of tiles (tap a free one to book),
           // then the people booked that day as rows with one action; the rest is in each booking's sheet.
@@ -145,9 +153,10 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
               <div className="gx-freegrid">
                 {slots.map((t) => {
                   const left = ev.capacity - bookings.filter((b) => covers(ev, b, t.getTime())).length
+                  const over = t.getTime() + ev.slot_minutes * 60_000 <= Date.now() // this hour has already gone
                   return (
-                    <button key={t.toISOString()} type="button" className={`gx-freetile ${left <= 0 ? 'full' : ''}`} disabled={left <= 0 || !ev.active} onClick={() => setSheet({ kind: 'book', slot: t })}>
-                      <b>{timeLabel(t)}</b><span>{left <= 0 ? 'Full' : `${left} of ${ev.capacity} free`}</span>
+                    <button key={t.toISOString()} type="button" className={`gx-freetile ${left <= 0 || over ? 'full' : ''}`} disabled={left <= 0 || over || !ev.active} onClick={() => setSheet({ kind: 'book', slot: t })}>
+                      <b>{timeLabel(t)}</b><span>{over ? 'Over' : left <= 0 ? 'Full' : `${left} of ${ev.capacity} free`}</span>
                     </button>
                   )
                 })}
