@@ -110,7 +110,7 @@ function Rates({ shop, householdId, toast }) {
   const kinds = [...new Set(['PC', 'PS', ...shop.rates.map((r) => r.kind)])]
   const happyDays = shop.settings?.happy_days || [3, 4, 5]
   const table = (happy) => kinds.map((k) => {
-    const rows = shop.rates.filter((r) => r.kind === k && !!r.happy === happy)
+    const rows = shop.rates.filter((r) => r.kind === k && !!r.happy === happy).sort((a, b) => a.minutes - b.minutes)
     if (!rows.length) return null
     return (
       <div key={k + happy}>
@@ -157,7 +157,7 @@ function RateSheet({ householdId, happy, onClose, onDone }) {
     <Sheet title={happy ? 'Happy-hour rate' : 'Rate'} sub="Per head. Adding a time that already has a rate replaces it." onClose={onClose} onSubmit={save}>
       {error && <div className="alert error">{error}</div>}
       <Chips options={[['PC', 'PC'], ['PS', 'PS5']]} value={kind} onChange={setKind} />
-      <Chips scroll options={[[30, '30 min'], [60, '1 hr'], [120, '2 hr'], [180, '3 hr'], [300, '5 hr']]} value={minutes} onChange={setMinutes} />
+      <Chips options={[[30, '30 min'], [60, '1 hr'], [120, '2 hr'], [180, '3 hr'], [240, '4 hr'], [300, '5 hr'], [480, '8 hr'], [600, '10 hr']]} value={minutes} onChange={setMinutes} />
       <label>Price per head (₹)<input autoFocus inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} /></label>
       <SheetActions onClose={onClose} busy={busy} disabled={!price} label="Save rate" />
     </Sheet>

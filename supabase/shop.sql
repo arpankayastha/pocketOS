@@ -1611,3 +1611,23 @@ revoke execute on function private.event_amount(public.shop_events, date, int, i
 -- Owner, 14 Nov ("website pe bhi full payment online le"): public_event_book saves advance_paid = the full amount
 -- (online, payment_ok false until staff press Received / the bank SMS matches it); the counter's Book sheet also
 -- takes only the full amount (no advance option). Migration event_book_full_payment.
+
+-- Owner, 27 Nov: PC hour packs on normal days — 4 h ₹240, 8 h ₹400, 10 h ₹500 (shop_rates rows 240 / 480 / 600 min).
+-- Migration pc_hour_packs: private.shop_price (online booking prices) is now the cheapest mix of any rate-card
+-- items in 30-minute steps, the same rule as priceFor in money.js (it used to know only 30 min and 1 hr).
+create or replace function private.shop_price(p_household uuid, p_kind text, p_minutes integer, p_happy boolean)
+returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare use_happy boolean; n int := ceil(greatest(p_minutes, 0) / 30.0); cost numeric[]; i int; r record; c numeric;
+begin
+  if n = 0 then return 0; end if;
+  use_happy := p_happy and exists (select 1 from public.shop_rates x where x.household_id = p_household and x.kind = p_kind and x.happy);
+  cost := array_fill(null::numeric, array[n + 1], array[0]);
+  cost[0] := 0;
+  for i in 1..n loop
+    for r in select minutes, price from public.shop_rates where household_id = p_household and kind = p_kind and happy = use_happy and minutes > 0 loop
+      c := cost[greatest(0, i - ceil(r.minutes / 30.0)::int)] + r.price;
+      if c is not null and (cost[i] is null or c < cost[i]) then cost[i] := c; end if;
+    end loop;
+  end loop;
+  return coalesce(cost[n], 0);
+end $$;
