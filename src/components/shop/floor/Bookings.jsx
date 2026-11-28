@@ -182,6 +182,17 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
     if (!rows.length || rows.length < Math.ceil((end - Math.floor(start / 1800_000) * 1800_000) / 1800_000)) return false
     return rows.every((a) => a[kind] >= players) && start > Date.now() - 10 * 60_000
   }
+  // Owner, 28 Nov: "PC2 free after 6:46, booking 6:50 shows not free" — a typed PC time is checked to the minute
+  // (public_free_systems, the same check as the Which PC chips), not by the half hours around it.
+  const [exactFree, setExactFree] = useState(null) // null = not checked; else how many PCs are free for the whole time
+  useEffect(() => {
+    setExactFree(null)
+    if (!custom || !time || kind !== 'PC') return
+    let live = true
+    supabase.rpc('public_free_systems', { p_kind: kind, p_start: time, p_minutes: mins }).then(({ data }) => { if (live && data) setExactFree(data.filter((x) => x.free).length) })
+    return () => { live = false }
+  }, [custom, time, kind, mins])
+  const customFits = kind === 'PC' && exactFree !== null ? exactFree > 0 : time ? fits(time) : true
   const pickCustom = (v) => {
     setCustom(v)
     if (!/^\d{2}:\d{2}$/.test(v)) return
@@ -222,7 +233,7 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
         <div className="book-slots">{slots.map((a) => <button key={a.t} type="button" disabled={!fits(a.t)} className={`book-slot ${time === a.t && !custom ? 'on' : ''}`} onClick={() => { setCustom(''); setTime(a.t) }}>{timeLabel(a.t)}</button>)}</div>
       )}
       <label>Or type a time<input type="time" step="300" value={custom} onChange={(e) => pickCustom(e.target.value)} /></label>
-      {custom && time && !fits(time) && <div className="alert error" style={{ margin: 0 }}>Not free for the whole {durLabel(mins)} from {timeLabel(time)}{players > 1 ? ` for ${players} players` : ''} — you can still book it.</div>}
+      {custom && time && !customFits && <div className="alert error" style={{ margin: 0 }}>Not free for the whole {durLabel(mins)} from {timeLabel(time)}{players > 1 ? ` for ${players} players` : ''} — you can still book it.</div>}
       <PcPicker kind={kind} start={time} minutes={mins} value={system} onChange={setSystem} />
       <div className="caps muted">Payment</div>
       <Chips options={[['counter', 'Pay at the counter'], ['cash', 'Advance · cash'], ['online', 'Advance · online']]} value={pay} onChange={(v) => { setPay(v); if (v !== 'counter' && !adv) setAdv(String(amount)) }} />
