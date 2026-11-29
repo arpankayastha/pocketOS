@@ -8,6 +8,7 @@ import { UpiQrButton } from './UpiQr'
 import { useSwipe } from '../../lib/useSwipe'
 import { uploadShopImage } from '../../lib/media'
 import CustomerFields from './CustomerFields'
+import { downloadCsv } from '../admin/MonthPicker'
 
 // Events with bookable slots — GTA VI launch now, anything later. Everything about an event (dates,
 // hours, slot length, how many per slot, price, advance) is set here by the admin; staff book slots
@@ -50,7 +51,8 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
   const [events, setEvents] = useState(null)
   const [eventId, setEventId] = useState(null)
   const [day, setDay] = useState(null)
-  const [bookings, setBookings] = useState([])
+  const [allBookings, setAllBookings] = useState([]) // cancelled ones too (their paid advance is kept)
+  const [evSessions, setEvSessions] = useState([]) // the Slots sessions started from this event's bookings
   const [sheet, setSheet] = useState(null)
   const [error, setError] = useState(null)
 
@@ -65,9 +67,17 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
   const ev = events?.find((e) => e.id === eventId)
   const loadBookings = useCallback(async () => {
     if (!eventId || events?.find((e) => e.id === eventId)?.format === 'tournament') return
-    const { data, error } = await supabase.from('shop_event_bookings').select('*').eq('event_id', eventId).neq('status', 'cancelled').order('slot_start')
-    if (error) setError(error.message); else setBookings(data)
+    const { data, error } = await supabase.from('shop_event_bookings').select('*').eq('event_id', eventId).order('slot_start')
+    if (error) { setError(error.message); return }
+    setAllBookings(data)
+    const ids = data.map((b) => b.id)
+    const { data: ss } = ids.length ? await supabase.from('shop_sessions').select('id, event_booking_id, status, paid_cash, paid_online, paid_deposit, owed, started_at, ended_at').in('event_booking_id', ids) : { data: [] }
+    const sids = (ss || []).map((x) => x.id)
+    const { data: dp } = sids.length ? await supabase.from('shop_dues_paid').select('session_id, amount').in('session_id', sids) : { data: [] }
+    const back = {}; for (const d of dp || []) back[d.session_id] = (back[d.session_id] || 0) + Number(d.amount)
+    setEvSessions((ss || []).map((x) => ({ ...x, dues_back: back[x.id] || 0 })))
   }, [eventId, events])
+  const bookings = allBookings.filter((b) => b.status !== 'cancelled')
   useEffect(() => { loadBookings() }, [loadBookings])
   useEffect(() => {
     if (!ev) return
@@ -128,6 +138,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
             <div className="gx-kpi"><b>{rs(advance)}</b><span>Advances</span></div>
           </div>
         </div>
+        <EventSummary ev={ev} bookings={allBookings} sessions={evSessions} onOpen={(b) => setSheet({ kind: 'booking', booking: b })} />
         {admin && <button className="btn block gx-new-event" style={{ order: 9 }} onClick={() => setSheet({ kind: 'event', event: null })}>+ New event</button>}
       </>)}
       </div>
@@ -187,15 +198,16 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
         const b = sheet.booking
         return (
           <ActionSheet title={b.customer_name} sub={`${timeLabel(b.slot_start)} – ${timeLabel(new Date(b.slot_start).getTime() + (b.hours || 1) * ev.slot_minutes * 60_000)}${b.players > 1 ? ` · ${b.players} players` : ''}`} onClose={() => setSheet(null)}
-            primary={!b.payment_ok ? <button type="button" className="btn primary" onClick={() => received(b)}>Received</button> : b.status !== 'arrived' ? <button type="button" className="btn primary" onClick={() => arrive(b)}>Arrived</button> : null}>
+            primary={b.status === 'cancelled' ? null : !b.payment_ok ? <button type="button" className="btn primary" onClick={() => received(b)}>Received</button> : b.status !== 'arrived' ? <button type="button" className="btn primary" onClick={() => arrive(b)}>Arrived</button> : null}>
             <div className="gx-details">
               {[['Amount', rs(b.amount)], [Number(b.advance_paid) >= Number(b.amount) ? 'Paid in full' : 'Advance', Number(b.advance_paid) ? `${rs(b.advance_paid)} · ${b.advance_mode}` : 'none'], ['Payment', b.payment_ok ? 'checked' : 'to check'],
-                ['UPI ref', b.upi_ref], ['Mobile', b.customer_phone], ['Booked', b.source === 'online' ? 'online' : `by ${b.entered_by || '—'}`], ['Checked by', b.handled_by]]
+                ['UPI ref', b.upi_ref], ['Mobile', b.customer_phone], ['Booked', b.source === 'online' ? 'online' : `by ${b.entered_by || '—'}`], ['Checked by', b.handled_by], ['Status', b.status === 'cancelled' ? 'cancelled' : null],
+                ['Paid at the counter', (() => { const p = evSessions.filter((x) => x.event_booking_id === b.id && x.status !== 'cancelled').reduce((a, x) => a + sessionPaid(x), 0); return p ? rs(p) : null })()]]
                 .filter(([, v]) => v).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
             </div>
             <ActionGrid items={[
               b.customer_phone && { label: 'Call', icon: <PhoneIcon />, href: `tel:${b.customer_phone}` },
-              { label: 'Cancel booking', icon: <XIcon />, onClick: () => setStatus(b, 'cancelled'), danger: true },
+              b.status !== 'cancelled' && { label: 'Cancel booking', icon: <XIcon />, onClick: () => setStatus(b, 'cancelled'), danger: true },
             ]} />
           </ActionSheet>
         )
@@ -216,6 +228,69 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
       {sheet?.kind === 'event' && <EventSheet event={sheet.event} householdId={householdId} onClose={() => setSheet(null)}
         onDone={(msg, id) => { if (id) setEventId(id); done(msg) }} />}
     </section>
+  )
+}
+
+// Owner, 29 Nov ("GTA 6 ki booking jitni ho rahi hai uska session list kaha dikhega / total collection sirf GTA 6 ka"):
+// every booking of this event across all its days, and the money for this event only — paid when booking
+// (advance / full, cancelled ones' kept too) + what was collected at the counter on the sessions it started.
+function sessionPaid(s) { return s ? Number(s.paid_cash || 0) + Number(s.paid_online || 0) + Number(s.paid_deposit || 0) + Number(s.dues_back || 0) : 0 }
+function EventSummary({ ev, bookings, sessions, onOpen }) {
+  const [all, setAll] = useState(false)
+  const sessOf = (b) => sessions.filter((s) => s.event_booking_id === b.id && s.status !== 'cancelled')
+  const live = bookings.filter((b) => b.status !== 'cancelled')
+  const advOk = (b) => (b.payment_ok ? Number(b.advance_paid) || 0 : 0)
+  const atBooking = bookings.reduce((a, b) => a + advOk(b), 0)
+  const atCounter = live.reduce((a, b) => a + sessOf(b).reduce((x, s) => x + sessionPaid(s), 0), 0)
+  const dues = live.reduce((a, b) => a + sessOf(b).reduce((x, s) => x + Number(s.owed || 0), 0), 0)
+  const players = live.reduce((a, b) => a + (b.players || 1), 0)
+  const hours = live.reduce((a, b) => a + (b.hours || 1) * (b.players || 1) * ev.slot_minutes / 60, 0)
+  const cancelled = bookings.length - live.length
+  const statusOf = (b) => {
+    if (b.status === 'cancelled') return advOk(b) ? `cancelled · ${rs(advOk(b))} kept` : 'cancelled'
+    if (!b.payment_ok) return 'payment to check'
+    const ss = sessOf(b)
+    if (ss.some((s) => s.status === 'running')) return 'playing'
+    if (ss.length) return `done · ${rs(advOk(b) + ss.reduce((x, s) => x + sessionPaid(s), 0))} paid${ss.some((s) => Number(s.owed)) ? ` · ${rs(ss.reduce((x, s) => x + Number(s.owed || 0), 0))} due` : ''}`
+    if (b.status === 'arrived') return 'arrived'
+    return new Date(new Date(b.slot_start).getTime() + (b.hours || 1) * ev.slot_minutes * 60_000) < new Date() ? 'not come' : 'booked'
+  }
+  const rows = [...bookings].sort((a, b) => new Date(a.slot_start) - new Date(b.slot_start))
+  const shown = all ? rows : rows.slice(0, 8)
+  const exportCsv = () => downloadCsv(`${ev.name} bookings`, [
+    [(b) => new Date(b.slot_start).toLocaleDateString('en-IN'), 'Date'], [(b) => timeLabel(b.slot_start), 'Time'],
+    ['customer_name', 'Name'], ['customer_phone', 'Mobile'], [(b) => b.players || 1, 'Players'], [(b) => b.hours || 1, 'Hours'],
+    [(b) => Number(b.amount) || 0, 'Amount'], [(b) => advOk(b), 'Paid when booking'], [(b) => b.advance_mode || '', 'Mode'],
+    [(b) => sessOf(b).reduce((x, s) => x + sessionPaid(s), 0), 'Paid at counter'], [(b) => sessOf(b).reduce((x, s) => x + Number(s.owed || 0), 0), 'Dues'],
+    [statusOf, 'Status'], [(b) => (b.source === 'online' ? 'online' : b.entered_by || ''), 'Booked by'],
+  ], rows)
+  return (
+    <div className="card gx-ev-summary">
+      <div className="card-head"><h3>All bookings <span className="muted">{live.length}</span></h3>{rows.length > 0 && <button type="button" className="btn small ghost" onClick={exportCsv}>Excel</button>}</div>
+      <div className="gx-kpis">
+        <div className="gx-kpi"><b>{rs(atBooking + atCounter)}</b><span>Collected</span></div>
+        <div className="gx-kpi"><b>{players}</b><span>Players · {Math.round(hours * 10) / 10} h</span></div>
+      </div>
+      <div className="gx-details" style={{ marginTop: 10 }}>
+        <div><span>Paid when booking</span><b>{rs(atBooking)}</b></div>
+        <div><span>Collected at the counter</span><b>{rs(atCounter)}</b></div>
+        {dues > 0 && <div><span>Still in dues</span><b>{rs(dues)}</b></div>}
+        {cancelled > 0 && <div><span>Cancelled</span><b>{cancelled}</b></div>}
+      </div>
+      {rows.length === 0 ? <div className="muted small" style={{ marginTop: 10 }}>No bookings yet.</div> : <div style={{ marginTop: 10 }}>
+        {shown.map((b) => (
+          <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => onOpen(b)}>
+            <span className="gx-badge sm ev">{new Date(b.slot_start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+            <div className="gx-run-main">
+              <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> +{b.players - 1}</span> : ''}</div>
+              <div className="muted small">{timeLabel(b.slot_start)} · {durLabel((b.hours || 1) * ev.slot_minutes)} · {statusOf(b)}</div>
+            </div>
+            <b>{rs(b.amount)}</b>
+          </div>
+        ))}
+        {rows.length > 8 && <button type="button" className="btn small ghost block" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>}
+      </div>}
+    </div>
   )
 }
 
