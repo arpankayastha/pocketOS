@@ -1669,3 +1669,36 @@ returns numeric language sql stable security definer set search_path = '' as $$ 
 -- hours come off at Start from the Members card and it ends by itself. Seeded: 10 hour pack · PC · 2 days · ₹500 / ₹450.
 alter table public.shop_settings add column if not exists hour_packs jsonb not null default '[]'::jsonb;
 -- Happy days set to Wed / Thu / Fri to match the owner's poster (Sunday was on).
+
+-- migration session_edits (owner, 29 Nov: "time start karne ke baad naam / number / time change karna hota hai,
+-- aur time kab start kiya uska real time bhi dikhe"): start_pressed_at = when ▶ Start (or Start all / a straight
+-- start) was really pressed — never changed by an edit; edits = every later change of name, mobile or start time
+-- [{field, from, to, at, by}], kept by the trigger below and shown as Edit history in the Slots session sheet.
+alter table public.shop_sessions add column if not exists start_pressed_at timestamptz;
+alter table public.shop_sessions add column if not exists edits jsonb not null default '[]';
+create or replace function private.session_edit_log() returns trigger language plpgsql security definer set search_path = '' as $$
+declare who text := private.who_name(auth.uid());
+begin
+  if tg_op = 'INSERT' then
+    if not coalesce(new.waiting, false) then new.start_pressed_at := now(); end if;
+    return new;
+  end if;
+  if coalesce(old.waiting, false) and not coalesce(new.waiting, false) then
+    new.start_pressed_at := now(); -- the clock started now; not an edit
+    return new;
+  end if;
+  new.start_pressed_at := coalesce(old.start_pressed_at, new.start_pressed_at); -- set once, then kept
+  if new.started_at is distinct from old.started_at and not coalesce(old.waiting, false) then
+    new.edits := coalesce(new.edits, '[]'::jsonb) || jsonb_build_object('field', 'start', 'from', old.started_at, 'to', new.started_at, 'at', now(), 'by', who);
+  end if;
+  if new.customer_name is distinct from old.customer_name then
+    new.edits := coalesce(new.edits, '[]'::jsonb) || jsonb_build_object('field', 'name', 'from', old.customer_name, 'to', new.customer_name, 'at', now(), 'by', who);
+  end if;
+  if new.customer_phone is distinct from old.customer_phone then
+    new.edits := coalesce(new.edits, '[]'::jsonb) || jsonb_build_object('field', 'mobile', 'from', old.customer_phone, 'to', new.customer_phone, 'at', now(), 'by', who);
+  end if;
+  return new;
+end $$;
+revoke execute on function private.session_edit_log() from public, anon, authenticated;
+create or replace trigger shop_sessions_edit_log before insert or update on public.shop_sessions for each row execute function private.session_edit_log();
+update public.shop_sessions set start_pressed_at = started_at where status = 'running' and not coalesce(waiting, false) and start_pressed_at is null;

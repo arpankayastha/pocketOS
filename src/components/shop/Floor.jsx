@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { isHappyDay, minutesLeft, pendingArrival, rs, sessionEnd, timeLabel, useNow } from '../../lib/shop'
 import { Chips } from './ui'
 import { alarm, scheduleAlarm, speak } from '../../lib/alarm'
-import { ControllersSheet, MoveSheet, RunRow, SessionSheet, TimerCodeSheet } from './floor/SessionRows'
+import { ControllersSheet, EditSessionSheet, MoveSheet, RunRow, SessionSheet, TimerCodeSheet } from './floor/SessionRows'
 import { StartSheet } from './floor/StartSheet'
 import { CollectSheet, EndSheet, ExtendSheet, FnbSheet } from './floor/PaySheets'
 import { Bookings, BookSheet } from './floor/Bookings'
@@ -171,6 +171,7 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
       {sheet?.kind === 'collect' && <CollectSheet session={sheet.session} settings={shop.settings} onClose={close} onDone={done} />}
       {sheet?.kind === 'fnb' && <FnbSheet session={sheet.session} settings={shop.settings} deposits={shop.deposits} householdId={householdId} onClose={close} onDone={done} />}
       {sheet?.kind === 'timer' && <TimerCodeSheet session={sheet.session} onClose={close} />}
+      {sheet?.kind === 'edit' && <EditSessionSheet session={sheet.session} householdId={householdId} onClose={close} onDone={done} />}
       {sheet?.kind === 'move' && <MoveSheet session={sheet.session} systems={shop.systems} freeOf={freeSeats} onClose={close} onDone={done} />}
       {sheet?.kind === 'extend' && <ExtendSheet system={sheet.system} session={sheet.session} rates={shop.rates} settings={shop.settings} deposits={shop.deposits} members={shop.members} householdId={householdId} onClose={close} onDone={done} />}
       {sheet?.kind === 'end' && <EndSheet session={sheet.session} settings={shop.settings} deposits={shop.deposits} householdId={householdId} onClose={close} onDone={done} />}

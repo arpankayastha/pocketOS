@@ -3,7 +3,8 @@ import { supabase } from '../../../lib/supabase'
 import { qrSvg } from '../../../lib/upi'
 import { hoursLabel2, durLabel, minutesLeft, pausedMinutes, rs, sessionEnd, sessionPaid, sessionTotal, shortCode, timeLabel } from '../../../lib/shop'
 import { ActionGrid, ActionSheet, Chips, inOut, Sheet, SheetActions } from '../ui'
-import { CashIcon, ClockPlusIcon, CupIcon, MoveIcon, PauseIcon, PhoneIcon, PlayIcon, QrIcon, XIcon } from '../../../lib/icons'
+import { CashIcon, ClockPlusIcon, CupIcon, MoveIcon, PauseIcon, PencilIcon, PhoneIcon, PlayIcon, QrIcon, XIcon } from '../../../lib/icons'
+import CustomerFields from '../CustomerFields'
 import { dueOf, leftLabel, seatsOf1, stateOf, whereOf } from './common'
 
 // One customer on the floor: where, who, when it ends, what's still to collect, and the time left — tap for
@@ -52,13 +53,80 @@ export function SessionSheet({ system, seat, s, now, member, bank = [], bankOn =
         { label: '+ F&B', icon: <CupIcon />, onClick: () => onAction('fnb') },
         { label: 'Extend', icon: <ClockPlusIcon />, onClick: () => onAction('extend') },
         { label: 'Move', icon: <MoveIcon />, onClick: () => onAction('move') },
+        { label: 'Edit', icon: <PencilIcon />, onClick: () => onAction('edit') },
         !s.waiting && { label: s.paused_at ? 'Resume' : 'Pause', icon: s.paused_at ? <PlayIcon /> : <PauseIcon />, onClick: () => onPause(!s.paused_at) },
         { label: `Code ${shortCode(s.id)}`, icon: <QrIcon />, onClick: () => onAction('timer') },
         s.customer_phone && { label: 'Call', icon: <PhoneIcon />, href: `tel:${s.customer_phone}` },
         s.waiting && { label: 'Cancel entry', icon: <XIcon />, onClick: onCancel, danger: true },
       ]} />
+      {!s.waiting && <StartedLine s={s} />}
       <div className="muted small">{Number(s.owed) > 0 ? `${rs(s.owed)} already in their dues · ` : ''}{s.entered_by ? `Taken by ${s.entered_by}` : ''}{Number(s.fnb_before) + Number(s.fnb_while) ? ` · F&B ${rs(Number(s.fnb_before) + Number(s.fnb_while))}` : ''}</div>
     </ActionSheet>
+  )
+}
+
+// Owner, 29 Nov: "time kab start kiya uska real time bhi dikhe" — when ▶ Start was really pressed, and every
+// later change of name / mobile / start time (who, when) from the database's edit log.
+const at = (t) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+export function StartedLine({ s }) {
+  const edits = Array.isArray(s.edits) ? s.edits : []
+  const pressed = s.start_pressed_at && Math.abs(new Date(s.start_pressed_at) - new Date(s.started_at)) >= 60_000 ? s.start_pressed_at : null
+  if (!pressed && !edits.length) return s.start_pressed_at ? <div className="muted small">Start pressed at {timeLabel(s.start_pressed_at)}</div> : null
+  return (
+    <div className="gx-box small">
+      {s.start_pressed_at && <div>Start pressed at <b>{timeLabel(s.start_pressed_at)}</b>{pressed ? <> · timer counts from <b>{timeLabel(s.started_at)}</b></> : ''}</div>}
+      {edits.length > 0 && <div className="muted" style={{ marginTop: 4 }}>Edit history:{edits.map((e, i) => (
+        <div key={i}>· {e.field === 'start' ? `Start time ${timeLabel(e.from)} → ${timeLabel(e.to)}` : `${e.field === 'name' ? 'Name' : 'Mobile'} ${e.from || '—'} → ${e.to || '—'}`} · {at(e.at)}{e.by ? ` · ${e.by}` : ''}</div>
+      ))}</div>}
+    </div>
+  )
+}
+
+// Owner, 29 Nov ("time start karne ke baad naam ya number change karna hota hai, ya time bhi — late ho jata,
+// busy rehte hain"): fix the name, mobile or the start time of a running session. The bill stays as it is;
+// a new start time moves the end by the same amount (same minutes). The database keeps the history.
+const hm = (d) => { const x = new Date(d); return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` }
+export function EditSessionSheet({ session, householdId, onClose, onDone }) {
+  const [name, setName] = useState(session.customer_name === 'Walk-in' ? '' : session.customer_name)
+  const [phone, setPhone] = useState(session.customer_phone || '')
+  const [time, setTime] = useState(session.waiting ? '' : hm(session.started_at))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  // The typed time on the start's own day — or the day either side, whichever is nearest (a start near midnight).
+  const newStart = (() => {
+    if (session.waiting || !time) return null
+    const old = new Date(session.started_at), [h, m] = time.split(':').map(Number)
+    const c = [-1, 0, 1].map((d) => { const x = new Date(old); x.setDate(x.getDate() + d); x.setHours(h, m, 0, 0); return x })
+    return c.sort((a, b) => Math.abs(a - old) - Math.abs(b - old))[0]
+  })()
+  const moved = newStart && Math.abs(newStart - new Date(session.started_at)) >= 60_000
+  const end = newStart ? new Date(newStart.getTime() + (Number(session.minutes) + Number(session.paused_minutes || 0)) * 60_000) : null
+  async function save() {
+    setError(null)
+    if (moved && newStart.getTime() > Date.now() + 60 * 60_000) { setError('The start can’t be more than an hour from now.'); return }
+    const set = {}
+    const n = name.trim() || 'Walk-in', p = phone.trim() || null
+    if (n !== session.customer_name) set.customer_name = n
+    if (p !== (session.customer_phone || null)) set.customer_phone = p
+    if (moved) set.started_at = newStart.toISOString()
+    if (!Object.keys(set).length) { onClose(); return }
+    setBusy(true)
+    const { error } = await supabase.from('shop_sessions').update(set).eq('id', session.id)
+    setBusy(false)
+    if (error) { setError(error.message); return }
+    onDone(moved ? `${n} · timer from ${timeLabel(newStart)}, ends ${timeLabel(end)}` : `${n} saved`)
+  }
+  return (
+    <Sheet title={`Edit · ${session.customer_name}`} sub={`${session.system_name}${(session.seat || 1) > 1 ? ` · 🎮${session.seat}` : ''} · the bill stays the same`} onClose={onClose} onSubmit={save}>
+      {error && <div className="alert error">{error}</div>}
+      <CustomerFields householdId={householdId} name={name} setName={setName} phone={phone} setPhone={setPhone} />
+      {!session.waiting && (
+        <label>Start time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
+          <span className="muted small">{moved ? `Timer from ${timeLabel(newStart)} · ends ${timeLabel(end)} (was ${timeLabel(session.started_at)})` : `Started ${timeLabel(session.started_at)} · change it if Start was pressed late`}</span>
+        </label>
+      )}
+      <SheetActions onClose={onClose} busy={busy} label="Save" />
+    </Sheet>
   )
 }
 
