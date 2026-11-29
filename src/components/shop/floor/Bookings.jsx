@@ -172,7 +172,7 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
     supabase.rpc('public_availability', { p_day: day }).then(({ data, error }) => { if (error) setError(error.message); else setAvail(data || []) })
   }, [day])
   const happy = (shop.settings?.happy_days || [3, 4, 5]).includes(new Date(`${day}T00:00`).getDay())
-  const amount = priceFor(shop.rates, kind, mins, happy) * players
+  const amount = priceFor(shop.rates, kind, mins, happy, players) // PS5 duo / trio / squad prices (owner, 29 Nov)
   const ps = shop.systems.filter((x) => x.kind === 'PS')
   const maxPlayers = kind === 'PS' ? Math.max(1, ps.reduce((a, x) => a + (x.seats || 1) - (x.off_seats || []).length, 0)) : 1
   const fits = (t) => {

@@ -6,6 +6,8 @@ import { UpiQrButton } from '../UpiQr'
 import CustomerFields from '../CustomerFields'
 import { depLabel, FNB, useDepositPick } from './common'
 
+const GROUP_NAMES = { 2: 'duo', 3: 'trio', 4: 'squad' }
+
 // Start one PC, or one or more PS5 controllers together (each controller = one customer, one timer, priced
 // per head). A booking's amount is split across its controllers as already paid online.
 export function StartSheet({ system: first, seats, freeOf, systems, booking, memberLock = null, eventBooking = null, dues, deposits = [], members = [], rates, settings, happy, householdId, onClose, onDone }) {
@@ -48,7 +50,9 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
   const friendMember = !!member && customerKey(name, null) !== customerKey(member.name, null)
   const useMember = !!member
   const cover = member && useMember && !bookedSame ? memberCover(picked.map(() => mins), member.left_minutes) : picked.map(() => 0)
-  const gameRows = picked.map((_, i) => (cover[i] ? (mins > cover[i] ? priceFor(rates, system.kind, mins - cover[i], happy) : 0) : each))
+  // Owner, 29 Nov: several PS5 controllers started together pay the duo / trio / squad price, shared across them.
+  const groupRows = !member && count > 1 ? shareOut(priceFor(rates, system.kind, mins, happyNow, count), count) : null
+  const gameRows = groupRows || picked.map((_, i) => (cover[i] ? (mins > cover[i] ? priceFor(rates, system.kind, mins - cover[i], happy) : 0) : each))
   const covered = cover.reduce((a, c) => a + c, 0)
   // Owner, 11 Nov: on happy days the event's happy prices (GTA VI ₹150 + ₹80/hr) and a part-hour at the happy rate card.
   const evHappy = !!evb && ev.happy_first_price != null && happy
@@ -160,7 +164,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
         {evb ? (<>
           <SumRow label={`${ev.name} · ${durLabel(mins)}${count > 1 ? ` × ${count}` : ''}${evHappy ? ' · happy day' : ''}`} value={rs(evTotal)} />
           {evAdv > 0 && <SumRow label={`Advance paid when booking (${evb.advance_mode || 'paid'})`} value={`−${rs(evAdv)}`} />}
-        </>) : <SumRow label={`Gaming · ${durLabel(mins)}${count > 1 ? ` × ${count}` : ''}${happy ? ' · happy hours' : ''}`} value={rs(gaming)} />}
+        </>) : <SumRow label={`Gaming · ${durLabel(mins)}${count > 1 ? (groupRows ? ` · ${GROUP_NAMES[count] || `${count} players`}` : ` × ${count}`) : ''}${happy ? ' · happy hours' : ''}`} value={rs(gaming)} />}
         {covered > 0 && <SumRow label={`From ${member.plan_name} membership`} value={hoursLabel2(covered)} />}
         {fnb > 0 && <SumRow label="F&B" value={rs(fnb)} />}
         {advUse > 0 && <SumRow label="Booking advance (from deposit)" value={`−${rs(advUse)}`} />}

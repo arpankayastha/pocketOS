@@ -109,12 +109,14 @@ function Rates({ shop, householdId, toast }) {
   }
   const kinds = [...new Set(['PC', 'PS', ...shop.rates.map((r) => r.kind)])]
   const happyDays = shop.settings?.happy_days || [3, 4, 5]
-  const table = (happy) => kinds.map((k) => {
-    const rows = shop.rates.filter((r) => r.kind === k && !!r.happy === happy).sort((a, b) => a.minutes - b.minutes)
+  // Owner, 29 Nov: PS5 prices per group size (per head / duo / trio / squad) — one list per kind and group.
+  const GROUP = { 1: 'per head', 2: 'duo', 3: 'trio', 4: 'squad' }
+  const table = (happy) => kinds.flatMap((k) => [...new Set(shop.rates.filter((r) => r.kind === k).map((r) => r.players || 1))].sort().map((n) => {
+    const rows = shop.rates.filter((r) => r.kind === k && !!r.happy === happy && (r.players || 1) === n).sort((a, b) => a.minutes - b.minutes)
     if (!rows.length) return null
     return (
-      <div key={k + happy}>
-        <div className="caps muted">{k === 'PS' ? 'PS5' : k} · per head</div>
+      <div key={k + happy + n}>
+        <div className="caps muted">{k === 'PS' ? 'PS5' : k} · {GROUP[n] || `${n} players`}{n > 1 ? ' · total' : ''}</div>
         {rows.map((r) => (
           <div key={r.id} className="line">
             <span>{durLabel(r.minutes)}</span><b className="grow" style={{ textAlign: 'right' }}>{rs(r.price)}</b>
@@ -123,10 +125,10 @@ function Rates({ shop, householdId, toast }) {
         ))}
       </div>
     )
-  })
+  }))
   return (
     <Collapsible id="gx-rates" title="Rates" summary={`Happy hours: ${happyDays.map((d) => DAY_NAMES[d]).join(', ') || 'none'}`}>
-      <p className="muted small" style={{ marginTop: 0 }}>Per head: a PS5 game for 3 is 3 × the rate. Longer times use the cheapest mix (30 min ₹50 + 1 hr ₹80 → 1.5 hr ₹130). Old bills keep the price they had.</p>
+      <p className="muted small" style={{ marginTop: 0 }}>Per head rates × players, unless a duo / trio / squad price is set (that's the total for the group). Longer times use the cheapest mix (4 hr pack + 1 hr; duo 1 hr + 2 × 30 min per head). Old bills keep the price they had.</p>
       <h4 className="gx-sub">Normal days</h4>
       {table(false)}
       <button className="btn small" onClick={() => setAdding({ happy: false })}>+ Add rate</button>
@@ -144,12 +146,13 @@ function Rates({ shop, householdId, toast }) {
 function RateSheet({ householdId, happy, onClose, onDone }) {
   const [kind, setKind] = useState('PC')
   const [minutes, setMinutes] = useState(60)
+  const [players, setPlayers] = useState(1)
   const [price, setPrice] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   async function save() {
     setBusy(true)
-    const { error } = await supabase.from('shop_rates').upsert({ household_id: householdId, kind, minutes, price: Number(price), happy }, { onConflict: 'household_id,kind,minutes,happy' })
+    const { error } = await supabase.from('shop_rates').upsert({ household_id: householdId, kind, minutes, price: Number(price), happy, players: kind === 'PS' ? players : 1 }, { onConflict: 'household_id,kind,minutes,happy,players' })
     setBusy(false)
     if (error) setError(error.message); else onDone()
   }
@@ -157,8 +160,9 @@ function RateSheet({ householdId, happy, onClose, onDone }) {
     <Sheet title={happy ? 'Happy-hour rate' : 'Rate'} sub="Per head. Adding a time that already has a rate replaces it." onClose={onClose} onSubmit={save}>
       {error && <div className="alert error">{error}</div>}
       <Chips options={[['PC', 'PC'], ['PS', 'PS5']]} value={kind} onChange={setKind} />
+      {kind === 'PS' && <Chips options={[[1, 'Per head'], [2, 'Duo'], [3, 'Trio'], [4, 'Squad']]} value={players} onChange={setPlayers} />}
       <Chips options={[[30, '30 min'], [60, '1 hr'], [120, '2 hr'], [180, '3 hr'], [240, '4 hr'], [300, '5 hr'], [480, '8 hr'], [600, '10 hr']]} value={minutes} onChange={setMinutes} />
-      <label>Price per head (₹)<input autoFocus inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} /></label>
+      <label>{kind === 'PS' && players > 1 ? 'Price for the whole group (₹)' : 'Price per head (₹)'}<input autoFocus inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} /></label>
       <SheetActions onClose={onClose} busy={busy} disabled={!price} label="Save rate" />
     </Sheet>
   )

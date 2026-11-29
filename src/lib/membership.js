@@ -6,4 +6,4 @@ export function planDiscount(price, hours, hourly) {
   const d = (1 - price / (hours * hourly)) * 100
   return d > 0 ? Math.round(d * 10) / 10 : null
 }
-export const hourlyRate = (rates = [], kind) => Number(rates.find((r) => r.kind === kind && r.minutes === 60 && !r.happy)?.price) || null
+export const hourlyRate = (rates = [], kind) => Number(rates.find((r) => r.kind === kind && r.minutes === 60 && !r.happy && (r.players || 1) === 1)?.price) || null

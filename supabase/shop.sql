@@ -1631,3 +1631,34 @@ begin
   end loop;
   return coalesce(cost[n], 0);
 end $$;
+
+-- Owner, 29 Nov (two rate posters): PC packs on happy days (1 h ₹60, 4 h ₹220, 8 h ₹360, 10 h ₹450) and PS5 prices per
+-- group — per head / duo / trio / squad for 1, 4, 8 h, normal (100/320/600 · 150/560/1000 · 240/900/1700 · 300/1100/2100)
+-- and happy days (80/300/550 · 130/480/900 · 200/750/1400 · 260/950/1900). Migrations rates_group_prices,
+-- rates_group_prices_mix, rates_group_prices_callers:
+alter table public.shop_rates add column if not exists players int not null default 1 check (players between 1 and 8);
+drop index if exists public.shop_rates_unique;
+create unique index if not exists shop_rates_unique_players on public.shop_rates (household_id, kind, minutes, happy, players);
+-- Group price = cheapest mix of the group's items and the per-head items × players (duo 1.5 h = duo 1 h + 2 × 30 min);
+-- the same rule as priceFor(rates, kind, minutes, happy, players) in money.js.
+create or replace function private.shop_price_n(p_household uuid, p_kind text, p_minutes integer, p_happy boolean, p_players int)
+returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare n int := ceil(greatest(p_minutes, 0) / 30.0); np int := greatest(coalesce(p_players, 1), 1); cost numeric[]; i int; r record; c numeric; use_happy boolean;
+begin
+  if n = 0 then return 0; end if;
+  use_happy := p_happy and exists (select 1 from public.shop_rates x where x.household_id = p_household and x.kind = p_kind and x.happy);
+  cost := array_fill(null::numeric, array[n + 1], array[0]);
+  cost[0] := 0;
+  for i in 1..n loop
+    for r in select minutes, case when players = 1 then price * np else price end as price from public.shop_rates
+             where household_id = p_household and kind = p_kind and happy = use_happy and minutes > 0 and (players = 1 or players = np) loop
+      c := cost[greatest(0, i - ceil(r.minutes / 30.0)::int)] + r.price;
+      if c is not null and (cost[i] is null or c < cost[i]) then cost[i] := c; end if;
+    end loop;
+  end loop;
+  return coalesce(cost[n], 0);
+end $$;
+revoke execute on function private.shop_price_n(uuid, text, int, boolean, int) from public, anon, authenticated;
+create or replace function private.shop_price(p_household uuid, p_kind text, p_minutes integer, p_happy boolean)
+returns numeric language sql stable security definer set search_path = '' as $$ select private.shop_price_n(p_household, p_kind, p_minutes, p_happy, 1) $$;
+-- public_book: amt := private.shop_price_n(h, p_kind, p_minutes, happy, p_players); public_shop_info rates include 'players'.

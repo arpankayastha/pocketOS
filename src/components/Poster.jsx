@@ -8,7 +8,7 @@ export default function Poster() {
   const [info, setInfo] = useState(null)
   useEffect(() => { supabase.rpc('public_shop_info').then(({ data }) => setInfo(data)) }, [])
   const url = `${window.__posterOrigin || location.origin}/`
-  const rate = (kind, minutes, happy = false) => info?.rates?.find((r) => r.kind === kind && r.minutes === minutes && !!r.happy === happy)?.price
+  const rate = (kind, minutes, happy = false) => info?.rates?.find((r) => r.kind === kind && r.minutes === minutes && !!r.happy === happy && ((r.players || 1) === 1))?.price
   const days = (info?.happy_days || [3, 4, 5]).map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(' · ')
   return (
     <div className="poster-wrap">

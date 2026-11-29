@@ -95,7 +95,7 @@ export default function Home({ session }) {
 }
 
 function Rates({ info }) {
-  const r = (kind, minutes, happy = false) => info.rates?.find((x) => x.kind === kind && x.minutes === minutes && !!x.happy === happy)?.price
+  const r = (kind, minutes, happy = false) => info.rates?.find((x) => x.kind === kind && x.minutes === minutes && !!x.happy === happy && ((x.players || 1) === 1))?.price
   return (
     <div className="home-rates">
       <span>PC <b>{rs(r('PC', 60))}</b>/hr</span>

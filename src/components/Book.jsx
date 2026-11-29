@@ -46,7 +46,7 @@ export default function Book() {
 
   const happy = info && start ? (info.happy_days || []).includes(new Date(start).getDay()) : info ? (info.happy_days || []).includes(dayDate.getDay()) : false
   const each = info ? priceFor(info.rates || [], kind, minutes, happy) : 0
-  const amount = each * players
+  const amount = info ? priceFor(info.rates || [], kind, minutes, happy, players) : 0 // PS5 duo / trio prices (owner, 29 Nov)
   const maxPlayers = kind === 'PS' ? 3 : Math.min(5, info?.systems?.PC || 1)
   const fits = (t) => { // free for the whole duration from slot t
     const i = avail.findIndex((a) => a.t === t)

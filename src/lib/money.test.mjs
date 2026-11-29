@@ -184,3 +184,24 @@ assert.equal(memberFor(mems, 'Walk-in', '', 'PC', '2026-11-03'), null)
 assert.deepEqual(memberCover([60, 60, 60], 150), [60, 60, 30])
 
 console.log('money rules: all good')
+
+// Owner, 29 Nov: group prices (rate posters) — PS5 per head / duo / trio / squad, PC packs.
+{
+  const r = [
+    { kind: 'PS', minutes: 30, price: 60 }, { kind: 'PS', minutes: 60, price: 100 }, { kind: 'PS', minutes: 240, price: 320 }, { kind: 'PS', minutes: 480, price: 600 },
+    { kind: 'PS', minutes: 60, price: 150, players: 2 }, { kind: 'PS', minutes: 240, price: 560, players: 2 }, { kind: 'PS', minutes: 480, price: 1000, players: 2 },
+    { kind: 'PS', minutes: 60, price: 300, players: 4 }, { kind: 'PS', minutes: 240, price: 1100, players: 4 },
+    { kind: 'PC', minutes: 30, price: 50 }, { kind: 'PC', minutes: 60, price: 80 }, { kind: 'PC', minutes: 240, price: 240 }, { kind: 'PC', minutes: 600, price: 500 },
+  ]
+  const eq = (a, b, what) => { if (a !== b) { console.error('FAIL', what, a, '!=', b); process.exitCode = 1 } }
+  eq(priceFor(r, 'PS', 60, false, 1), 100, 'PS 1h single')
+  eq(priceFor(r, 'PS', 240, false, 1), 320, 'PS 4h single')
+  eq(priceFor(r, 'PS', 60, false, 2), 150, 'PS 1h duo')
+  eq(priceFor(r, 'PS', 90, false, 2), 270, 'PS 1.5h duo = duo 1h + 2 × 30 min')
+  eq(priceFor(r, 'PS', 480, false, 2), 1000, 'PS 8h duo')
+  eq(priceFor(r, 'PS', 60, false, 3), 300, 'PS 1h trio with no trio items = 3 × per head')
+  eq(priceFor(r, 'PS', 240, false, 4), 1100, 'PS 4h squad')
+  eq(priceFor(r, 'PC', 300, false), 320, 'PC 5h = 4h pack + 1h')
+  eq(priceFor(r, 'PC', 600, false), 500, 'PC 10h pack')
+  console.log('group prices: all good')
+}

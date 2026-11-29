@@ -20,14 +20,20 @@ export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() 
 // 1 hr ₹80 → 90 min = ₹130, 2 hr = ₹160). Covering, not exact: a kind with only a 1-hr rate charges
 // 30 min as 1 hr. `happy` uses the happy-hour rates (falls back to normal ones if the kind has none).
 // Per head: multiply by the number of players. No rates for the kind → 0.
-export function priceFor(rates, kind, minutes, happy = false) {
-  let items = rates.filter((r) => r.kind === kind && r.minutes > 0 && !!r.happy === !!happy)
-  if (!items.length && happy) items = rates.filter((r) => r.kind === kind && r.minutes > 0 && !r.happy)
+// Owner, 29 Nov: rate items can be for a group (`players` 2 = duo, 3 = trio, 4 = squad on PS5); a group's price is the
+// cheapest mix of its own items and the per-head items × players (duo 1.5 h = duo 1 h + 2 × 30 min). Same rule as
+// private.shop_price_n in the database.
+export function priceFor(rates, kind, minutes, happy = false, players = 1) {
+  const np = Math.max(1, players || 1)
+  const pick = (h) => rates.filter((r) => r.kind === kind && r.minutes > 0 && !!r.happy === !!h && ((r.players || 1) === 1 || (r.players || 1) === np))
+  let items = pick(happy)
+  if (!items.length && happy) items = pick(false)
   if (!items.length || minutes <= 0) return 0
+  const unit = items.map((r) => ({ minutes: r.minutes, price: (r.players || 1) === 1 ? Number(r.price) * np : Number(r.price) }))
   const cost = new Array(minutes + 1).fill(Infinity)
   cost[0] = 0
   for (let m = 1; m <= minutes; m++) {
-    for (const it of items) cost[m] = Math.min(cost[m], cost[Math.max(0, m - it.minutes)] + Number(it.price))
+    for (const it of unit) cost[m] = Math.min(cost[m], cost[Math.max(0, m - it.minutes)] + it.price)
   }
   return cost[minutes]
 }
