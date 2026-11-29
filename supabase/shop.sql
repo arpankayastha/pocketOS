@@ -1662,3 +1662,10 @@ revoke execute on function private.shop_price_n(uuid, text, int, boolean, int) f
 create or replace function private.shop_price(p_household uuid, p_kind text, p_minutes integer, p_happy boolean)
 returns numeric language sql stable security definer set search_path = '' as $$ select private.shop_price_n(p_household, p_kind, p_minutes, p_happy, 1) $$;
 -- public_book: amt := private.shop_price_n(h, p_kind, p_minutes, happy, p_players); public_shop_info rates include 'players'.
+
+-- Owner, 29 Nov ("10 hours · 2 days validity", "access de dena ki baad me change kar saku"): hour packs played over
+-- days. Migration hour_packs: shop_settings.hour_packs jsonb [{name, kind, hours, days, price, happy_price}], edited in
+-- ⚙ → Rates → Hour packs; sold in Slots → Members → + Add member (a shop_memberships row: hours, days, ends_on), so the
+-- hours come off at Start from the Members card and it ends by itself. Seeded: 10 hour pack · PC · 2 days · ₹500 / ₹450.
+alter table public.shop_settings add column if not exists hour_packs jsonb not null default '[]'::jsonb;
+-- Happy days set to Wed / Thu / Fri to match the owner's poster (Sunday was on).

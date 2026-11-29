@@ -138,8 +138,55 @@ function Rates({ shop, householdId, toast }) {
       </div>
       {table(true)}
       <button className="btn small" onClick={() => setAdding({ happy: true })}>+ Add happy-hour rate</button>
+      <HourPacks shop={shop} householdId={householdId} toast={toast} />
       {adding && <RateSheet householdId={householdId} happy={adding.happy} onClose={() => setAdding(null)} onDone={() => { setAdding(null); shop.reload() }} />}
     </Collapsible>
+  )
+}
+
+// Owner, 29 Nov: "10 hours · 2 days validity" — packs bought once and played over N days (sold in Slots → Members →
+// + Add member, kept like a membership: hours left, ends by itself). Stored in shop_settings.hour_packs.
+function HourPacks({ shop, householdId, toast }) {
+  const packs = shop.settings?.hour_packs || []
+  const [edit, setEdit] = useState(null) // { i, pack } — i = -1 for a new one
+  async function store(next) {
+    const { error } = await supabase.from('shop_settings').upsert({ household_id: householdId, hour_packs: next, updated_at: new Date().toISOString() })
+    if (error) { toast(error.message); return false }
+    shop.reload(); return true
+  }
+  return (<>
+    <h4 className="gx-sub">Hour packs · play over days</h4>
+    {packs.length === 0 ? <div className="muted small">None. A pack is bought once and played over a few days (e.g. 10 hours · 2 days).</div> : packs.map((x, i) => (
+      <button key={i} type="button" className="line gx-linebtn" onClick={() => setEdit({ i, pack: x })}>
+        <span>{x.name} <span className="muted small">· {x.kind === 'PS' ? 'PS5' : 'PC'} · {Number(x.hours)} h · {Number(x.days) || 1} day{Number(x.days) === 1 ? '' : 's'}</span></span>
+        <b>{rs(x.price)}{Number(x.happy_price) ? <span className="muted small"> · happy {rs(x.happy_price)}</span> : null}</b>
+      </button>
+    ))}
+    <button className="btn small" onClick={() => setEdit({ i: -1, pack: { name: '', kind: 'PC', hours: 10, days: 2, price: '', happy_price: '' } })}>+ Add hour pack</button>
+    {edit && <HourPackSheet pack={edit.pack} isNew={edit.i < 0} onClose={() => setEdit(null)}
+      onDelete={async () => { if (await store(packs.filter((_, j) => j !== edit.i))) { setEdit(null); toast('Pack removed') } }}
+      onSave={async (pk) => { const next = edit.i < 0 ? [...packs, pk] : packs.map((x, j) => (j === edit.i ? pk : x)); if (await store(next)) { setEdit(null); toast('Pack saved') } }} />}
+  </>)
+}
+
+function HourPackSheet({ pack, isNew, onClose, onSave, onDelete }) {
+  const [f, setF] = useState({ ...pack })
+  const num = (k) => (e) => setF({ ...f, [k]: e.target.value.replace(/\D/g, '') })
+  const ok = f.name.trim() && Number(f.hours) > 0 && Number(f.days) > 0 && Number(f.price) > 0
+  return (
+    <Sheet title={isNew ? 'New hour pack' : 'Hour pack'} sub="Sold in Slots → Members → + Add member; hours come off as they play, it ends after the days." onClose={onClose}
+      onSubmit={() => ok && onSave({ name: f.name.trim(), kind: f.kind, hours: Number(f.hours), days: Number(f.days), price: Number(f.price), happy_price: Number(f.happy_price) || null })}>
+      <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. 10 hour pack" /></label>
+      <Chips options={[['PC', 'PC'], ['PS', 'PS5']]} value={f.kind} onChange={(v) => setF({ ...f, kind: v })} />
+      <div className="grid2">
+        <label>Hours<input inputMode="numeric" value={f.hours} onChange={num('hours')} /></label>
+        <label>Valid for (days)<input inputMode="numeric" value={f.days} onChange={num('days')} /></label>
+        <label>Price (₹)<input inputMode="numeric" value={f.price} onChange={num('price')} /></label>
+        <label>Happy-day price (₹, optional)<input inputMode="numeric" value={f.happy_price ?? ''} onChange={num('happy_price')} /></label>
+      </div>
+      {!isNew && <button type="button" className="btn danger-ghost" onClick={onDelete}>Delete pack</button>}
+      <SheetActions onClose={onClose} disabled={!ok} label="Save pack" />
+    </Sheet>
   )
 }
 

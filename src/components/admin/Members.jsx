@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useDialog } from '../../lib/dialog'
 import { supabase } from '../../lib/supabase'
-import { hoursLabel2, rs } from '../../lib/shop'
+import { hoursLabel2, isHappyDay, rs } from '../../lib/shop'
 import { telLink, waLink } from '../../lib/products'
 import { ActionSheet, Chips, Sheet, SheetActions } from '../shop/ui'
 import CustomerFields from '../shop/CustomerFields'
@@ -90,7 +90,10 @@ export default function Members({ shop, householdId, toast }) {
 }
 
 export function AddMember({ shop, householdId, onClose, onDone }) {
-  const plans = shop.settings?.membership?.plans || []
+  // Owner, 29 Nov: hour packs with validity (10 h PC · 2 days) are sold here too — ⚙ → Rates → Hour packs.
+  const happyToday = isHappyDay(shop.settings)
+  const packs = (shop.settings?.hour_packs || []).filter((x) => x.name && Number(x.hours) > 0).map((x) => ({ ...x, pack: true }))
+  const plans = [...(shop.settings?.membership?.plans || []), ...packs]
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [i, setI] = useState(0)
@@ -99,29 +102,32 @@ export function AddMember({ shop, householdId, onClose, onDone }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const p = plans[i]
-  const price = p ? (kind === 'PS' ? p.ps5 : p.pc) : 0
+  const packPrice = (x) => Number(happyToday && Number(x.happy_price) ? x.happy_price : x.price) || 0
+  const useKind = p?.pack ? (p.kind || 'PC') : kind
+  const price = p ? (p.pack ? packPrice(p) : kind === 'PS' ? p.ps5 : p.pc) : 0
   async function save() {
     if (name.trim().length < 2) { setError('Add the customer’s name.'); return }
     if (!price) { setError('This plan has no price for that.'); return }
     setBusy(true); setError(null)
     const t = new Date(), days = Number(p.days) || 30
     const { error } = await supabase.from('shop_memberships').insert({ household_id: householdId, name: name.trim(), phone: phone.replace(/\D/g, '').slice(-10) || null,
-      plan_name: p.name, pass: p.pass || null, kind, hours: p.hours, days, amount: price, pay_mode: mode, status: 'active', source: 'counter',
+      plan_name: p.name, pass: p.pass || (p.pack ? `${days} day${days === 1 ? '' : 's'} validity` : null), kind: useKind, hours: p.hours, days, amount: price, pay_mode: mode, status: 'active', source: 'counter',
       starts_on: t.toLocaleDateString('en-CA'), ends_on: new Date(t.getTime() + (days - 1) * 86_400_000).toLocaleDateString('en-CA') })
     setBusy(false)
-    if (error) setError(error.message); else onDone(`${name.trim()} joined ${p.name} · ${rs(price)} ${mode}`)
+    if (error) setError(error.message); else onDone(`${name.trim()} · ${p.name} · ${rs(price)} ${mode}`)
   }
-  if (!plans.length) return <Sheet title="Add member" onClose={onClose} onSubmit={onClose}><p className="muted">Set up the plans first in Website → Membership plans.</p><SheetActions onClose={onClose} label="OK" /></Sheet>
+  if (!plans.length) return <Sheet title="Add member" onClose={onClose} onSubmit={onClose}><p className="muted">Set up the plans first in Website → Membership plans, or hour packs in ⚙ → Rates.</p><SheetActions onClose={onClose} label="OK" /></Sheet>
   return (
-    <Sheet title="Add member" sub="Paid at the counter · starts today" onClose={onClose} onSubmit={save}>
+    <Sheet title="Add member / hour pack" sub="Paid at the counter · starts today" onClose={onClose} onSubmit={save}>
       {error && <div className="alert error">{error}</div>}
       <CustomerFields householdId={householdId} name={name} setName={setName} phone={phone} setPhone={setPhone} />
-      <div className="caps muted">Plan</div>
-      <Chips options={plans.map((x, j) => [j, x.name])} value={i} onChange={setI} />
-      <Chips options={[['PC', `PC · ${rs(p?.pc)}`], ['PS', `PS5 · ${rs(p?.ps5)}`]]} value={kind} onChange={setKind} />
+      <div className="caps muted">Plan or hour pack</div>
+      <Chips options={plans.map((x, j) => [j, x.pack ? `${x.name} · ${x.kind === 'PS' ? 'PS5' : 'PC'}` : x.name])} value={i} onChange={setI} />
+      {p?.pack ? <div className="small muted">{Number(p.hours)} hours · use within {Number(p.days) || 1} day{Number(p.days) === 1 ? '' : 's'} (today{Number(p.days) > 1 ? ` – ${new Date(Date.now() + (Number(p.days) - 1) * 86_400_000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}) · <b>{rs(price)}</b>{happyToday && Number(p.happy_price) ? ' · happy day price' : ''}. Play from Slots → Members.</div>
+        : <Chips options={[['PC', `PC · ${rs(p?.pc)}`], ['PS', `PS5 · ${rs(p?.ps5)}`]]} value={kind} onChange={setKind} />}
       <div className="caps muted">Paid by</div>
       <Chips options={[['cash', 'Cash'], ['online', 'Online']]} value={mode} onChange={setMode} />
-      {mode === 'online' && <UpiQrButton settings={shop.settings} amount={price} note={`Membership ${p?.name} · ${name.trim() || 'member'}`} />}
+      {mode === 'online' && <UpiQrButton settings={shop.settings} amount={price} note={`${p?.pack ? '' : 'Membership '}${p?.name} · ${name.trim() || 'member'}`} />}
       <SheetActions onClose={onClose} busy={busy} label={`Add · ${rs(price)}`} />
     </Sheet>
   )
