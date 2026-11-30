@@ -205,3 +205,13 @@ console.log('money rules: all good')
   eq(priceFor(r, 'PC', 600, false), 500, 'PC 10h pack')
   console.log('group prices: all good')
 }
+
+{ // event hour packs (owner, 30 Nov)
+  const { eventHoursPrice } = await import('./money.js')
+  const packs = [{ hours: 5, price: 500 }, { hours: 10, price: 800 }]
+  const want = { 1: 200, 2: 300, 4: 500, 5: 500, 6: 600, 10: 800, 11: 900 }
+  for (const [h, v] of Object.entries(want)) if (eventHoursPrice(200, 100, Number(h), packs) !== v) throw new Error(`event pack ${h}h = ${eventHoursPrice(200, 100, Number(h), packs)}, want ${v}`)
+  if (eventHoursPrice(150, 80, 5, packs) !== 470) throw new Error('happy 5h should stay 470')
+  if (eventHoursPrice(200, 100, 3, []) !== 400) throw new Error('no packs')
+  console.log('event packs: all good')
+}

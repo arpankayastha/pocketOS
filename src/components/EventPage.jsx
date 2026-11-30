@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { RANKS, eventImage, durLabel, rs, timeLabel } from '../lib/shop'
+import { RANKS, eventHoursPrice, eventImage, durLabel, rs, timeLabel } from '../lib/shop'
 import UpiPayBox from './UpiPayBox'
 import { isCustomer, readMine, rememberMine } from '../lib/mine'
 import PublicNav from './PublicNav'
@@ -73,7 +73,7 @@ function Slots({ ev, info, me }) {
   // Owner, 11 Nov: the event's happy-day prices on the shop's happy days (same rule as private.event_amount).
   const happy = day && ev.happy_first_price != null && (info?.happy_days || [3, 4, 5]).includes(new Date(`${day}T00:00`).getDay())
   const first = happy ? Number(ev.happy_first_price) : Number(ev.first_price), next = happy ? Number(ev.happy_next_price ?? ev.next_price) : Number(ev.next_price)
-  const amount = (first + (hours - 1) * next) * players
+  const amount = eventHoursPrice(first, next, hours, ev.hour_packs) * players // owner, 30 Nov: 5h ₹500, 10h ₹800 (same as private.event_amount)
   const advance = amount // owner, 14 Nov: the full amount is paid online when booking (was a ₹100 advance)
   const fits = (t) => {
     const i = slots.findIndex((s) => s.t === t)

@@ -1702,3 +1702,24 @@ end $$;
 revoke execute on function private.session_edit_log() from public, anon, authenticated;
 create or replace trigger shop_sessions_edit_log before insert or update on public.shop_sessions for each row execute function private.session_edit_log();
 update public.shop_sessions set start_pressed_at = started_at where status = 'running' and not coalesce(waiting, false) and start_pressed_at is null;
+
+-- migration event_hour_packs (owner, 30 Nov: "Change amount mat rakh — direct 5h select karne pe 500, 10h pe 800"):
+-- shop_events.hour_packs [{hours, price}] per head, set in Events → Edit → Hour packs. The price for N hours is the
+-- cheapest of: first + (N−1) × next (happy prices on happy days), or a pack of ≤ N hours + each extra hour at next.
+alter table public.shop_events add column if not exists hour_packs jsonb not null default '[]';
+create or replace function private.event_amount(e public.shop_events, d date, p_hours int, p_players int)
+returns numeric language sql stable security definer set search_path = '' as $$
+  with p as (
+    select case when happy then coalesce(e.happy_first_price, e.first_hour_price, e.price) else coalesce(e.first_hour_price, e.price) end as f,
+           case when happy then coalesce(e.happy_next_price, e.next_hour_price, e.price) else coalesce(e.next_hour_price, e.price) end as n
+    from (select extract(dow from d)::smallint = any (coalesce((select s.happy_days from public.shop_settings s where s.household_id = e.household_id), '{3,4,5}'::smallint[])) as happy) x
+  )
+  select least(p.f + (p_hours - 1) * p.n,
+               coalesce((select min((k->>'price')::numeric + (p_hours - (k->>'hours')::int) * p.n)
+                         from jsonb_array_elements(coalesce(e.hour_packs, '[]'::jsonb)) k
+                         where (k->>'hours')::int between 1 and p_hours and (k->>'price') is not null), p.f + (p_hours - 1) * p.n)) * p_players
+  from p
+$$;
+revoke execute on function private.event_amount(public.shop_events, date, int, int) from public, anon, authenticated;
+-- public_home: each event also returns 'hour_packs' (the website's EventPage prices with them).
+-- (public_home re-created with 'hour_packs', e.hour_packs in each event; GTA VI set to [{5, 500}, {10, 800}].)

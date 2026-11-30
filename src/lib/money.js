@@ -215,3 +215,13 @@ export function collectSplit(s, amount) {
   const value = Math.min(Math.max(0, Number(amount) || 0), due)
   return { due, value, fromDues: Math.min(owed, value) }
 }
+
+// Event price per head for N hours (owner, 30 Nov: GTA VI 5h = ₹500, 10h = ₹800): the cheapest of first + (N−1) × next,
+// or a pack of ≤ N hours plus each extra hour at next. Same rule as private.event_amount in SQL.
+export function eventHoursPrice(first, next, hours, packs = []) {
+  const base = Number(first) + Math.max(0, hours - 1) * Number(next)
+  return (packs || []).reduce((best, p) => {
+    const h = Number(p?.hours), pr = Number(p?.price)
+    return h >= 1 && h <= hours && p?.price !== '' && p?.price != null && Number.isFinite(pr) ? Math.min(best, pr + (hours - h) * Number(next)) : best
+  }, base)
+}
