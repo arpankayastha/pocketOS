@@ -354,6 +354,20 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
       )}
       <div className="caps muted">Players · charged per head</div>
       <Chips options={Array.from({ length: ev.system_kind === 'PS' ? 3 : 1 }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={setPlayers} />
+      {/* Owner, 30 Nov: the amount and Change amount up here, not at the bottom of the sheet where nobody scrolled. */}
+      <div className="gx-box">
+        {amt === null ? (
+          <div className="line" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="grow" style={{ flex: 1 }}>Amount <b>{rs(total)}</b> <span className="muted small">· {durLabel(hours * ev.slot_minutes)}{players > 1 ? ` × ${players}` : ''}</span></span>
+            <button type="button" className="btn small" onClick={() => setAmt(String(priced))}>Change amount</button>
+          </div>
+        ) : (
+          <label style={{ margin: 0 }}>Amount agreed (₹) · normal price {rs(priced)}
+            <input inputMode="numeric" autoFocus value={amt} onChange={(e) => setAmt(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+            <span><button type="button" className="btn small ghost" onClick={() => setAmt(null)}>Use {rs(priced)}</button></span>
+          </label>
+        )}
+      </div>
       <div className="caps muted">Full payment {rs(total)} · non-refundable once paid</div>
       <Chips options={[['online', 'Online / scanner'], ['cash', 'Cash'], ['none', 'Not paid yet']]} value={mode} onChange={setMode} />
       {mode === 'online' && <UpiQrButton settings={settings} amount={paid} note={`${ev.name} ${full ? 'payment' : 'advance'} · ${name.trim() || 'customer'}`} />}
@@ -365,12 +379,7 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
             {hours > 1 && <SumRow label={`${hours - 1} more × ${rs(n)}${players > 1 ? ` × ${players}` : ''}`} value={rs((hours - 1) * n * players)} />}
           </>)
         })()}
-        {amt === null
-          ? <SumRow strong label={<>Total <button type="button" className="btn small ghost" onClick={() => setAmt(String(priced))}>Change amount</button></>} value={rs(total)} />
-          : <label style={{ marginTop: 6 }}>Total agreed (₹) · price was {rs(priced)}
-              <input inputMode="numeric" autoFocus value={amt} onChange={(e) => setAmt(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-              <span className="small"><button type="button" className="btn small ghost" onClick={() => setAmt(null)}>Use {rs(priced)}</button></span>
-            </label>}
+        <SumRow strong label={`Total${amt !== null ? ' (changed)' : ''}`} value={rs(total)} />
         <SumRow label={full && mode !== 'none' ? 'Paid now (full)' : 'Advance now'} value={`−${rs(paid)}`} />
         {total - paid > 0 ? <SumRow strong label="Left to pay at the counter" value={rs(total - paid)} /> : <SumRow strong label="✓ Fully paid" value={rs(total)} />}
       </div>
