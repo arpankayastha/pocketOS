@@ -158,7 +158,7 @@ function HourPacks({ shop, householdId, toast }) {
     <h4 className="gx-sub">Hour packs · play over days</h4>
     {packs.length === 0 ? <div className="muted small">None. A pack is bought once and played over a few days (e.g. 10 hours · 2 days).</div> : packs.map((x, i) => (
       <button key={i} type="button" className="line gx-linebtn" onClick={() => setEdit({ i, pack: x })}>
-        <span>{x.name} <span className="muted small">· {x.kind === 'PS' ? 'PS5' : 'PC'} · {Number(x.hours)} h · {Number(x.days) || 1} day{Number(x.days) === 1 ? '' : 's'}</span></span>
+        <span>{x.name} <span className="muted small">· {x.kind === 'PS' ? 'PS5' : 'PC'} · {Number(x.hours)} h · {Number(x.days) > 0 ? `${Number(x.days)} day${Number(x.days) === 1 ? '' : 's'}` : 'no expiry'}</span></span>
         <b>{rs(x.price)}{Number(x.happy_price) ? <span className="muted small"> · happy {rs(x.happy_price)}</span> : null}</b>
       </button>
     ))}
@@ -172,15 +172,15 @@ function HourPacks({ shop, householdId, toast }) {
 function HourPackSheet({ pack, isNew, onClose, onSave, onDelete }) {
   const [f, setF] = useState({ ...pack })
   const num = (k) => (e) => setF({ ...f, [k]: e.target.value.replace(/\D/g, '') })
-  const ok = f.name.trim() && Number(f.hours) > 0 && Number(f.days) > 0 && Number(f.price) > 0
+  const ok = f.name.trim() && Number(f.hours) > 0 && Number(f.price) > 0
   return (
-    <Sheet title={isNew ? 'New hour pack' : 'Hour pack'} sub="Sold in Slots → Members → + Add member; hours come off as they play, it ends after the days." onClose={onClose}
-      onSubmit={() => ok && onSave({ name: f.name.trim(), kind: f.kind, hours: Number(f.hours), days: Number(f.days), price: Number(f.price), happy_price: Number(f.happy_price) || null })}>
+    <Sheet title={isNew ? 'New hour pack' : 'Hour pack'} sub="Sold in Slots → Members → + Add member; hours come off as they play; it ends after the days, or never if days is empty." onClose={onClose}
+      onSubmit={() => ok && onSave({ name: f.name.trim(), kind: f.kind, hours: Number(f.hours), days: Math.max(0, Number(f.days) || 0), price: Number(f.price), happy_price: Number(f.happy_price) || null })}>
       <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. 10 hour pack" /></label>
       <Chips options={[['PC', 'PC'], ['PS', 'PS5']]} value={f.kind} onChange={(v) => setF({ ...f, kind: v })} />
       <div className="grid2">
         <label>Hours<input inputMode="numeric" value={f.hours} onChange={num('hours')} /></label>
-        <label>Valid for (days)<input inputMode="numeric" value={f.days} onChange={num('days')} /></label>
+        <label>Valid for (days · empty or 0 = no expiry)<input inputMode="numeric" value={f.days || ''} placeholder="no expiry" onChange={num('days')} /></label>
         <label>Price (₹)<input inputMode="numeric" value={f.price} onChange={num('price')} /></label>
         <label>Happy-day price (₹, optional)<input inputMode="numeric" value={f.happy_price ?? ''} onChange={num('happy_price')} /></label>
       </div>

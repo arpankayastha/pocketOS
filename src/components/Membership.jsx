@@ -71,7 +71,7 @@ export default function Membership() {
                   if (x.status !== 'active') return <b>Payment being checked</b>
                   if (x.ends_on && x.ends_on < new Date().toLocaleDateString('en-CA')) return <b className="muted">Ended {day(x.ends_on)}</b>
                   if (!left) return <b className="muted">All hours played</b>
-                  return <b className="pos">{hoursLabel2(left)} left · till {day(x.ends_on)}</b>
+                  return <b className="pos">{hoursLabel2(left)} left{x.ends_on ? ` · till ${day(x.ends_on)}` : ''}</b>
                 })()}</div>
             ))}
           </div>

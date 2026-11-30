@@ -62,7 +62,7 @@ export default function Members({ shop, householdId, toast }) {
             <td>{x.plan_name}<div className="muted small">{x.kind === 'PS' ? 'PS5' : 'PC'} · {Number(x.hours)} h</div></td>
             <td>{hoursLabel2(x.used_minutes)}</td>
             <td><b className={x.left_minutes ? 'pos' : 'muted'}>{hoursLabel2(x.left_minutes)}</b><div className="muted small">{rs(x.left_amount)} of {rs(x.amount)}</div></td>
-            <td className="wide">{x.status === 'requested' ? <span className="pill gx-pill ending">check</span> : stateOf(x) === 'Active' ? day(x.ends_on) : `ended ${endedOn(x)}`}</td><td className="wide">{stateOf(x)}</td>
+            <td className="wide">{x.status === 'requested' ? <span className="pill gx-pill ending">check</span> : stateOf(x) === 'Active' ? (x.ends_on ? day(x.ends_on) : 'no expiry') : `ended ${endedOn(x)}`}</td><td className="wide">{stateOf(x)}</td>
           </tr>
         ))}</tbody>
       </table>
@@ -76,7 +76,7 @@ export default function Members({ shop, householdId, toast }) {
           <div><span>Paid</span><b>{rs(open.amount)} · {open.pay_mode}{open.upi_ref ? ` · ref ${open.upi_ref}` : ''}</b></div>
           {(stateOf(open) === 'Ended' || stateOf(open) === 'Cleared') && <div><span>Ended</span><b className="neg">{endedOn(open)} · {endedWhy(open)}</b></div>}
           {open.cleared_at && <div><span>Cleared</span><b>{new Date(open.cleared_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{open.cleared_by ? ` · by ${open.cleared_by}` : ''}</b></div>}
-          <div><span>Valid</span><b>{open.starts_on ? `${day(open.starts_on)} – ${day(open.ends_on)}` : 'starts when the payment is confirmed'}</b></div>
+          <div><span>Valid</span><b>{open.starts_on ? `${day(open.starts_on)} – ${open.ends_on ? day(open.ends_on) : 'no expiry'}` : 'starts when the payment is confirmed'}</b></div>
           <div><span>Joined</span><b>{new Date(open.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · {open.source === 'online' ? 'online' : `by ${open.entered_by || '—'}`}{open.handled_by ? ` · ✓ ${open.handled_by}` : ''}</b></div>
         </div>
         {stateOf(open) === 'Ended' && <button className="btn primary block" onClick={() => clear(open)}>Clear · ended {endedOn(open)}</button>}
@@ -109,10 +109,11 @@ export function AddMember({ shop, householdId, onClose, onDone }) {
     if (name.trim().length < 2) { setError('Add the customer’s name.'); return }
     if (!price) { setError('This plan has no price for that.'); return }
     setBusy(true); setError(null)
-    const t = new Date(), days = Number(p.days) || 30
+    // Owner, 30 Nov: an hour pack with 0 / empty days never expires — its hours stay until played (ends_on empty).
+    const t = new Date(), days = p.pack ? Math.max(0, Number(p.days) || 0) : Number(p.days) || 30
     const { error } = await supabase.from('shop_memberships').insert({ household_id: householdId, name: name.trim(), phone: phone.replace(/\D/g, '').slice(-10) || null,
-      plan_name: p.name, pass: p.pass || (p.pack ? `${days} day${days === 1 ? '' : 's'} validity` : null), kind: useKind, hours: p.hours, days, amount: price, pay_mode: mode, status: 'active', source: 'counter',
-      starts_on: t.toLocaleDateString('en-CA'), ends_on: new Date(t.getTime() + (days - 1) * 86_400_000).toLocaleDateString('en-CA') })
+      plan_name: p.name, pass: p.pass || (p.pack ? (days ? `${days} day${days === 1 ? '' : 's'} validity` : 'no expiry') : null), kind: useKind, hours: p.hours, days, amount: price, pay_mode: mode, status: 'active', source: 'counter',
+      starts_on: t.toLocaleDateString('en-CA'), ends_on: days ? new Date(t.getTime() + (days - 1) * 86_400_000).toLocaleDateString('en-CA') : null })
     setBusy(false)
     if (error) setError(error.message); else onDone(`${name.trim()} · ${p.name} · ${rs(price)} ${mode}`)
   }

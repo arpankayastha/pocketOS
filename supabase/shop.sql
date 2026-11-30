@@ -1755,3 +1755,9 @@ begin
 end $$;
 revoke execute on function private.event_amount(public.shop_events, date, int, int) from public, anon, authenticated;
 -- GTA VI: 4h ₹400 / happy ₹320, 8h ₹650 / happy ₹500 (5h / 10h packs removed).
+
+-- migration membership_no_expiry (owner, 30 Nov: the 10 hour pack's 2-day validity → no expiry): shop_memberships.days
+-- may be 0 = no expiry (ends_on empty; private.check_member_minutes and the app already treat an empty ends_on as open).
+-- An hour pack with empty / 0 days in ⚙ → Rates → Hour packs is sold that way; the 10 hour pack was set to 0.
+alter table public.shop_memberships drop constraint shop_memberships_days_check;
+alter table public.shop_memberships add constraint shop_memberships_days_check check (days >= 0);

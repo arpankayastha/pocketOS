@@ -65,7 +65,7 @@ export function useShop(householdId) {
       // Membership plans (owner, 3 Nov): paid today (money in) and online payments still to check.
       supabase.from('shop_memberships').select('*').eq('household_id', householdId).or(`created_at.gte.${from},status.eq.requested`).neq('status', 'cancelled').order('created_at'),
       // Active plans with their hours played / left (view shop_membership_status) for Start, Extend and the rows.
-      supabase.from('shop_membership_status').select('*').eq('household_id', householdId).eq('status', 'active').gte('ends_on', dayStart().toLocaleDateString('en-CA')),
+      supabase.from('shop_membership_status').select('*').eq('household_id', householdId).eq('status', 'active').or(`ends_on.is.null,ends_on.gte.${dayStart().toLocaleDateString('en-CA')}`), // no expiry = empty ends_on
       // Dues added by hand at Cash → Customer dues (owner, 8 Nov), not from a session.
       supabase.from('shop_dues_added').select('*').eq('household_id', householdId).gt('owed', 0).order('created_at'),
     ])

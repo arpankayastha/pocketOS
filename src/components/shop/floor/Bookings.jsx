@@ -75,7 +75,7 @@ export function Bookings({ systems = [], bookings = [], eventChecks = [], entryC
       id: m.id, badge: '★', cls: 'ev', name: m.name, sub: `${m.plan_name} · ${m.kind === 'PS' ? 'PS5' : 'PC'} · ${rs(m.amount)}`, phone: m.phone, check: true,
       pill: 'Payment?',
       details: [['Plan', `${m.plan_name}${m.pass ? ` · ${m.pass}` : ''}`], ['For', `${m.kind === 'PS' ? 'PS5' : 'PC'} · ${m.hours} hours · ${m.days} days`], ['Amount', rs(m.amount)], ['UPI ref', m.upi_ref], ['Mobile', m.phone]],
-      main: { label: 'Received', run: () => { const t = new Date(); update('shop_memberships', m, { status: 'active', starts_on: ymd(t), ends_on: ymd(new Date(t.getTime() + (m.days - 1) * 86_400_000)) }, `${m.name}’s ${m.plan_name} is active`) } },
+      main: { label: 'Received', run: () => { const t = new Date(); update('shop_memberships', m, { status: 'active', starts_on: ymd(t), ends_on: Number(m.days) > 0 ? ymd(new Date(t.getTime() + (m.days - 1) * 86_400_000)) : null }, `${m.name}’s ${m.plan_name} is active`) } },
       other: { label: 'Not received', run: () => update('shop_memberships', m, { status: 'cancelled' }, 'Membership request cancelled', notPaid(m.name)) },
     })),
     ...entryChecks.map((x) => ({
