@@ -315,7 +315,10 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [players, setPlayers] = useState(1)
-  const [hours, setHours] = useState(1)
+  const [pick, setPick] = useState(1) // an hour chip, or 'other' (owner, 30 Nov: "custom option" — any number of hours)
+  const [typed, setTyped] = useState('')
+  const hours = pick === 'other' ? Math.min(12, Math.max(1, Math.floor(Number(typed)) || 1)) : pick
+  const tooLong = pick === 'other' && hours > freeHours
   const total = eventPrice(ev, hours, players, settings, slot)
   const end = slot.getTime() + hours * ev.slot_minutes * 60_000
   const [mode, setMode] = useState(Number(ev.advance) ? 'online' : 'none')
@@ -340,7 +343,12 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
       {error && <div className="alert error">{error}</div>}
       <CustomerFields householdId={householdId} name={name} setName={setName} phone={phone} setPhone={setPhone} autoFocus required phonePlaceholder="For reminders" />
       <div className="caps muted">How long</div>
-      <Chips options={Array.from({ length: freeHours }, (_, i) => [i + 1, durLabel((i + 1) * ev.slot_minutes)])} value={hours} onChange={setHours} />
+      <Chips options={[...Array.from({ length: freeHours }, (_, i) => [i + 1, durLabel((i + 1) * ev.slot_minutes)]), ['other', 'Other']]} value={pick} onChange={setPick} />
+      {pick === 'other' && (
+        <label>{ev.slot_minutes === 60 ? 'Hours' : `Slots of ${durLabel(ev.slot_minutes)}`} (1–12)<input inputMode="numeric" autoFocus value={typed} placeholder="e.g. 5" onChange={(e) => setTyped(e.target.value.replace(/\D/g, '').slice(0, 2))} />
+          {tooLong && <span className="small neg">Only {durLabel(freeHours * ev.slot_minutes)} free from {timeLabel(slot)} — it may not save if someone is booked after that.</span>}
+        </label>
+      )}
       <div className="caps muted">Players · charged per head</div>
       <Chips options={Array.from({ length: ev.system_kind === 'PS' ? 3 : 1 }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={setPlayers} />
       <div className="caps muted">Full payment {rs(total)} · non-refundable once paid</div>
@@ -358,7 +366,7 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
         <SumRow label={full && mode !== 'none' ? 'Paid now (full)' : 'Advance now'} value={`−${rs(paid)}`} />
         {total - paid > 0 ? <SumRow strong label="Left to pay at the counter" value={rs(total - paid)} /> : <SumRow strong label="✓ Fully paid" value={rs(total)} />}
       </div>
-      <SheetActions onClose={onClose} busy={busy} disabled={!name.trim()} label={`Book ${durLabel(hours * ev.slot_minutes)}`} />
+      <SheetActions onClose={onClose} busy={busy} disabled={!name.trim() || (pick === 'other' && !Number(typed))} label={`Book ${durLabel(hours * ev.slot_minutes)}`} />
     </Sheet>
   )
 }
