@@ -319,7 +319,10 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
   const [typed, setTyped] = useState('')
   const hours = pick === 'other' ? Math.min(12, Math.max(1, Math.floor(Number(typed)) || 1)) : pick
   const tooLong = pick === 'other' && hours > freeHours
-  const total = eventPrice(ev, hours, players, settings, slot)
+  const priced = eventPrice(ev, hours, players, settings, slot)
+  // Owner, 30 Nov ("5h ka 500 Rs karna ho to — kaha se edit hoga amount"): staff can type the amount agreed.
+  const [amt, setAmt] = useState(null) // null = the event's price
+  const total = amt === null ? priced : Math.max(0, Math.round(Number(amt) || 0))
   const end = slot.getTime() + hours * ev.slot_minutes * 60_000
   const [mode, setMode] = useState(Number(ev.advance) ? 'online' : 'none')
   // Owner, 14 Nov: some pay the whole amount when booking — "Advance ₹100" or "Full ₹300".
@@ -362,11 +365,16 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
             {hours > 1 && <SumRow label={`${hours - 1} more × ${rs(n)}${players > 1 ? ` × ${players}` : ''}`} value={rs((hours - 1) * n * players)} />}
           </>)
         })()}
-        <SumRow strong label="Total" value={rs(total)} />
+        {amt === null
+          ? <SumRow strong label={<>Total <button type="button" className="btn small ghost" onClick={() => setAmt(String(priced))}>Change amount</button></>} value={rs(total)} />
+          : <label style={{ marginTop: 6 }}>Total agreed (₹) · price was {rs(priced)}
+              <input inputMode="numeric" autoFocus value={amt} onChange={(e) => setAmt(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+              <span className="small"><button type="button" className="btn small ghost" onClick={() => setAmt(null)}>Use {rs(priced)}</button></span>
+            </label>}
         <SumRow label={full && mode !== 'none' ? 'Paid now (full)' : 'Advance now'} value={`−${rs(paid)}`} />
         {total - paid > 0 ? <SumRow strong label="Left to pay at the counter" value={rs(total - paid)} /> : <SumRow strong label="✓ Fully paid" value={rs(total)} />}
       </div>
-      <SheetActions onClose={onClose} busy={busy} disabled={!name.trim() || (pick === 'other' && !Number(typed))} label={`Book ${durLabel(hours * ev.slot_minutes)}`} />
+      <SheetActions onClose={onClose} busy={busy} disabled={!name.trim() || (pick === 'other' && !Number(typed)) || (amt !== null && amt === '')} label={`Book ${durLabel(hours * ev.slot_minutes)}`} />
     </Sheet>
   )
 }
