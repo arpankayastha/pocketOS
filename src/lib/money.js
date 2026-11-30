@@ -231,3 +231,14 @@ export function eventHoursPrice(first, next, hours, packs = [], happy = false) {
   for (let r = 1; r <= H; r++) g[r] = Math.min(g[r - 1] + n, ...items.filter((k) => k.h <= r).map((k) => k.pr + g[r - k.h]))
   return Math.min(Number(first) + g[H - 1], ...items.filter((k) => k.h <= H).map((k) => k.pr + g[H - k.h]))
 }
+
+// Owner, 30 Nov ("10 hour package, 2 day validity — aaj 5 hour khela, baaki kal"): a member / hour-pack session ended
+// early gives its unplayed time back to the plan. Played = from start to now (or the planned end) less pauses;
+// the minutes back are taken off member_minutes (never more than the plan covered in this session).
+export function memberGiveBack(s, now = Date.now()) {
+  const covered = Number(s?.member_minutes || 0)
+  if (!s?.membership_id || covered <= 0 || s.waiting) return { played: 0, back: 0 }
+  const stop = Math.min(now, sessionEnd(s, now).getTime())
+  const played = Math.max(0, Math.floor((stop - new Date(s.started_at).getTime()) / MIN - pausedMinutes(s, now)))
+  return { played, back: Math.max(0, Math.min(covered, Number(s.minutes) - played)) }
+}

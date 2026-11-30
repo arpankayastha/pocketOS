@@ -217,3 +217,15 @@ console.log('money rules: all good')
   if (eventHoursPrice(200, 100, 3, []) !== 400) throw new Error('no packs')
   console.log('event packs: all good')
 }
+
+{ // member / hour-pack time given back when ended early (owner, 30 Nov)
+  const { memberGiveBack } = await import('./money.js')
+  const t0 = Date.parse('2026-11-30T12:00:00Z'), M = 60_000
+  const s = { membership_id: 'm', member_minutes: 600, minutes: 600, started_at: new Date(t0).toISOString(), paused_minutes: 0 }
+  let r = memberGiveBack(s, t0 + 300 * M); if (r.played !== 300 || r.back !== 300) throw new Error(`5h of 10h: ${JSON.stringify(r)}`)
+  r = memberGiveBack({ ...s, paused_minutes: 30 }, t0 + 330 * M); if (r.back !== 300) throw new Error(`pause not counted: ${JSON.stringify(r)}`)
+  r = memberGiveBack({ ...s, member_minutes: 240 }, t0 + 300 * M); if (r.back !== 240) throw new Error(`back capped at covered: ${JSON.stringify(r)}`)
+  r = memberGiveBack(s, t0 + 700 * M); if (r.back !== 0) throw new Error('ended after time up gives nothing back')
+  r = memberGiveBack({ ...s, membership_id: null }, t0 + 60 * M); if (r.back !== 0) throw new Error('not a member')
+  console.log('member give-back: all good')
+}

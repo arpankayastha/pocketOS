@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../../../lib/supabase'
-import { collectSplit, durLabel, endBill, hoursLabel2, inr, priceFor, rs, sessionEnd, timeLabel, useNow } from '../../../lib/shop'
+import { collectSplit, durLabel, endBill, hoursLabel2, inr, memberGiveBack, priceFor, rs, sessionEnd, timeLabel, useNow } from '../../../lib/shop'
 import { Chips, Sheet, SheetActions, SumRow } from '../ui'
 import { UpiQrButton } from '../UpiQr'
 import { depositOf, dueOf, FNB, payAdd, payNote, payOptions, saveSession, SplitPay, useDepositPick } from './common'
@@ -124,6 +124,8 @@ export function EndSheet({ session, settings, deposits = [], onClose, onDone }) 
   const disc = Number(discount) || 0
   // owedBefore = Extend / F&B put as "Due" while playing — already in their dues
   const { paid, owedBefore, fromDep, due, cash, online, owed } = endBill(session, { discount: disc, deposit: dep?.balance || 0, useDeposit: useDep && !!dep, mode, cashPart })
+  // Owner, 30 Nov: a member / hour pack ended early — the unplayed time goes back to the plan for next time.
+  const gb = memberGiveBack(session, now)
 
   async function save() {
     if (mode === 'owes' && session.customer_name === 'Walk-in') { setError('Add the customer’s name to keep this as dues.'); return }
@@ -132,13 +134,14 @@ export function EndSheet({ session, settings, deposits = [], onClose, onDone }) 
     // Owner, 17 Oct: the out time is when play ended (its planned end if End & collect is pressed later, e.g.
     // next morning); when it was collected is kept apart.
     const { error } = await saveSession(session.id, {
-      add: { discount: disc, paid_cash: cash, paid_online: online, owed, paid_deposit: fromDep },
+      add: { discount: disc, paid_cash: cash, paid_online: online, owed, paid_deposit: fromDep, ...(gb.back > 0 ? { member_minutes: -gb.back } : {}) },
       set: { status: 'closed', ended_at: new Date(Math.min(Date.now(), sessionEnd(session).getTime())).toISOString(), collected_at: new Date().toISOString(), closed_by: user?.id || null },
-      note: [owed && `Due: bill at the end ${inr(owed)}`, fromDep && d.friend && `From ${dep.name}’s deposit ${inr(fromDep)}`].filter(Boolean).join(' · ') || null,
+      note: [gb.back > 0 && `Played ${hoursLabel2(gb.played)} · ${hoursLabel2(gb.back)} back to the plan`, owed && `Due: bill at the end ${inr(owed)}`, fromDep && d.friend && `From ${dep.name}’s deposit ${inr(fromDep)}`].filter(Boolean).join(' · ') || null,
       deposit: depositOf(dep, fromDep),
     })
     setBusy(false)
     if (error) { setError(error.message); return }
+    if (gb.back > 0) { onDone(`${session.system_name} is free. ${hoursLabel2(gb.back)} back on the plan for next time.`); return }
     onDone(mode === 'owes' ? `${session.system_name} is free. ${rs(owed)} kept as ${session.customer_name}’s dues.`
       : `${session.system_name} is free. ${rs(due)} collected.`)
   }
@@ -165,6 +168,7 @@ export function EndSheet({ session, settings, deposits = [], onClose, onDone }) 
         {owedBefore > 0 && <SumRow label="Already in their dues" value={`−${rs(owedBefore)}`} />}
         <SumRow strong label="To collect" value={rs(due)} />
       </div>
+      {gb.back > 0 && <div className="gx-box member-box small">★ Played {hoursLabel2(gb.played)} · <b className="pos">{hoursLabel2(gb.back)} goes back to the plan</b> — start them next time from Slots → Members.</div>}
       {d.any && (
         <label className="gx-check"><input type="checkbox" checked={useDep} onChange={(e) => setUseDep(e.target.checked)} />
           {d.own ? `Use ${d.own.name}’s deposit · ${rs(d.own.balance)} left` : 'Pay from a deposit (a friend’s)'}</label>
