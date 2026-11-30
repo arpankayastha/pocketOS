@@ -60,7 +60,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
     const slots = Math.floor(m / ev.slot_minutes), rest = m - slots * ev.slot_minutes
     const first = Number(evHappy ? ev.happy_first_price : ev.first_hour_price ?? ev.price) || 0
     const next = Number(evHappy ? ev.happy_next_price ?? ev.next_hour_price ?? ev.price : ev.next_hour_price ?? ev.price) || 0
-    return (slots > 0 ? eventHoursPrice(first, next, slots, ev.hour_packs) : 0) + (rest > 0 ? (slots > 0 ? priceFor(rates, system.kind, rest, evHappy) : first) : 0)
+    return (slots > 0 ? eventHoursPrice(first, next, slots, ev.hour_packs, !!happy) : 0) + (rest > 0 ? (slots > 0 ? priceFor(rates, system.kind, rest, evHappy) : first) : 0)
   }
   const evTotal = evb ? (mins === evMins && count === (evb.players || 1) ? Number(evb.amount) : evGame(mins) * count) : 0
   const evAdv = evb && evb.payment_ok !== false ? Math.min(Number(evb.advance_paid) || 0, evTotal) : 0

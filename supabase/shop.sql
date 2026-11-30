@@ -1723,3 +1723,35 @@ $$;
 revoke execute on function private.event_amount(public.shop_events, date, int, int) from public, anon, authenticated;
 -- public_home: each event also returns 'hour_packs' (the website's EventPage prices with them).
 -- (public_home re-created with 'hour_packs', e.hour_packs in each event; GTA VI set to [{5, 500}, {10, 800}].)
+
+-- migration event_hour_packs_happy (owner, 30 Nov: "5h / 10h koi nahi lega — 4h ₹400, 8h ₹650; happy 4h ₹320, 8h ₹500",
+-- and fully his to set): each pack in shop_events.hour_packs is {hours, price, happy_price} (happy empty = normal price on
+-- happy days). The price for N hours per head = the cheapest of first + (N−1) × next, or one or more packs with any
+-- hours left over at next — the same as eventHoursPrice in money.js.
+create or replace function private.event_amount(e public.shop_events, d date, p_hours int, p_players int)
+returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare happy boolean; f numeric; n numeric; g numeric[]; best numeric; r int; k jsonb; kh int; kp numeric;
+begin
+  if coalesce(p_hours, 0) < 1 then return 0; end if;
+  happy := extract(dow from d)::smallint = any (coalesce((select s.happy_days from public.shop_settings s where s.household_id = e.household_id), '{3,4,5}'::smallint[]));
+  f := case when happy then coalesce(e.happy_first_price, e.first_hour_price, e.price) else coalesce(e.first_hour_price, e.price) end;
+  n := case when happy then coalesce(e.happy_next_price, e.next_hour_price, e.price) else coalesce(e.next_hour_price, e.price) end;
+  g := array_fill(0::numeric, array[p_hours + 1]); -- g[r + 1] = cheapest r hours after the first block
+  for r in 1..p_hours loop
+    g[r + 1] := g[r] + n;
+    for k in select * from jsonb_array_elements(coalesce(e.hour_packs, '[]'::jsonb)) loop
+      kh := nullif(k->>'hours', '')::int;
+      kp := coalesce(case when happy then nullif(k->>'happy_price', '')::numeric end, nullif(k->>'price', '')::numeric);
+      if kh between 1 and r and kp is not null then g[r + 1] := least(g[r + 1], kp + g[r - kh + 1]); end if;
+    end loop;
+  end loop;
+  best := f + g[p_hours];
+  for k in select * from jsonb_array_elements(coalesce(e.hour_packs, '[]'::jsonb)) loop
+    kh := nullif(k->>'hours', '')::int;
+    kp := coalesce(case when happy then nullif(k->>'happy_price', '')::numeric end, nullif(k->>'price', '')::numeric);
+    if kh between 1 and p_hours and kp is not null then best := least(best, kp + g[p_hours - kh + 1]); end if;
+  end loop;
+  return best * p_players;
+end $$;
+revoke execute on function private.event_amount(public.shop_events, date, int, int) from public, anon, authenticated;
+-- GTA VI: 4h ₹400 / happy ₹320, 8h ₹650 / happy ₹500 (5h / 10h packs removed).

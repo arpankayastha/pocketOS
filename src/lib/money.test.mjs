@@ -206,12 +206,14 @@ console.log('money rules: all good')
   console.log('group prices: all good')
 }
 
-{ // event hour packs (owner, 30 Nov)
+{ // event hour packs (owner, 30 Nov: normal 4h ₹400 / 8h ₹650, happy 4h ₹320 / 8h ₹500; first ₹200 + ₹100, happy ₹150 + ₹80)
   const { eventHoursPrice } = await import('./money.js')
-  const packs = [{ hours: 5, price: 500 }, { hours: 10, price: 800 }]
-  const want = { 1: 200, 2: 300, 4: 500, 5: 500, 6: 600, 10: 800, 11: 900 }
-  for (const [h, v] of Object.entries(want)) if (eventHoursPrice(200, 100, Number(h), packs) !== v) throw new Error(`event pack ${h}h = ${eventHoursPrice(200, 100, Number(h), packs)}, want ${v}`)
-  if (eventHoursPrice(150, 80, 5, packs) !== 470) throw new Error('happy 5h should stay 470')
+  const packs = [{ hours: 4, price: 400, happy_price: 320 }, { hours: 8, price: 650, happy_price: 500 }]
+  const normal = { 1: 200, 2: 300, 3: 400, 4: 400, 5: 500, 8: 650, 9: 750, 10: 850, 12: 1050 }
+  for (const [h, v] of Object.entries(normal)) { const got = eventHoursPrice(200, 100, Number(h), packs); if (got !== v) throw new Error(`normal ${h}h = ${got}, want ${v}`) }
+  const happy = { 1: 150, 3: 310, 4: 320, 5: 400, 8: 500, 9: 580, 12: 820 }
+  for (const [h, v] of Object.entries(happy)) { const got = eventHoursPrice(150, 80, Number(h), packs, true); if (got !== v) throw new Error(`happy ${h}h = ${got}, want ${v}`) }
+  if (eventHoursPrice(150, 80, 4, [{ hours: 4, price: 400 }], true) !== 390) throw new Error('happy with no happy_price uses the normal pack price only if cheaper')
   if (eventHoursPrice(200, 100, 3, []) !== 400) throw new Error('no packs')
   console.log('event packs: all good')
 }

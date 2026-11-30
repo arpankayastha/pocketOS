@@ -71,9 +71,10 @@ function Slots({ ev, info, me }) {
     supabase.rpc('public_event_slots', { p_event: ev.id, p_day: day }).then(({ data, error }) => { if (error) setError(error.message); else setSlots(data) })
   }, [day, ev.id])
   // Owner, 11 Nov: the event's happy-day prices on the shop's happy days (same rule as private.event_amount).
-  const happy = day && ev.happy_first_price != null && (info?.happy_days || [3, 4, 5]).includes(new Date(`${day}T00:00`).getDay())
+  const happyDay = !!day && (info?.happy_days || [3, 4, 5]).includes(new Date(`${day}T00:00`).getDay())
+  const happy = happyDay && ev.happy_first_price != null
   const first = happy ? Number(ev.happy_first_price) : Number(ev.first_price), next = happy ? Number(ev.happy_next_price ?? ev.next_price) : Number(ev.next_price)
-  const amount = eventHoursPrice(first, next, hours, ev.hour_packs) * players // owner, 30 Nov: 5h ₹500, 10h ₹800 (same as private.event_amount)
+  const amount = eventHoursPrice(first, next, hours, ev.hour_packs, happyDay) * players // owner, 30 Nov: hour packs, normal + happy price (same as private.event_amount)
   const advance = amount // owner, 14 Nov: the full amount is paid online when booking (was a ₹100 advance)
   const fits = (t) => {
     const i = slots.findIndex((s) => s.t === t)
@@ -123,7 +124,7 @@ function Slots({ ev, info, me }) {
         </div>
       )}
       <ContactFields name={name} setName={setName} phone={phone} setPhone={setPhone} />
-      <div className="book-total"><span className="muted">{durLabel(hours * ev.slot_minutes)}{players > 1 ? ` × ${players}` : ''}{happy ? ' · happy day price' : ''}</span><b>{rs(amount)}</b></div>
+      <div className="book-total"><span className="muted">{durLabel(hours * ev.slot_minutes)}{players > 1 ? ` × ${players}` : ''}{happy || (happyDay && (ev.hour_packs || []).some((k) => k.happy_price != null)) ? ' · happy day price' : ''}</span><b>{rs(amount)}</b></div>
       {error && <div className="alert error" style={{ margin: 0 }}>{error}</div>}
       <button className="btn primary block" disabled={!ready || busy} onClick={() => { setError(null); if (advance) setStep('pay'); else send() }}>{start ? (advance ? `Book · pay ${rs(advance)}` : 'Book') : 'Pick a start time'}</button>
     </div>

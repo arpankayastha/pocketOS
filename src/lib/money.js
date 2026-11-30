@@ -216,12 +216,18 @@ export function collectSplit(s, amount) {
   return { due, value, fromDues: Math.min(owed, value) }
 }
 
-// Event price per head for N hours (owner, 30 Nov: GTA VI 5h = ₹500, 10h = ₹800): the cheapest of first + (N−1) × next,
-// or a pack of ≤ N hours plus each extra hour at next. Same rule as private.event_amount in SQL.
-export function eventHoursPrice(first, next, hours, packs = []) {
-  const base = Number(first) + Math.max(0, hours - 1) * Number(next)
-  return (packs || []).reduce((best, p) => {
-    const h = Number(p?.hours), pr = Number(p?.price)
-    return h >= 1 && h <= hours && p?.price !== '' && p?.price != null && Number.isFinite(pr) ? Math.min(best, pr + (hours - h) * Number(next)) : best
-  }, base)
+// Event price per head for N hours (owner, 30 Nov: hour packs set per event, a normal and a happy-day price each —
+// GTA VI 4h ₹400 / 8h ₹650, happy 4h ₹320 / 8h ₹500). The cheapest of: first + (N−1) × next, or one or more packs
+// with any hours left over at next. On happy days a pack's happy_price is used (empty = its normal price).
+// Same rule as private.event_amount in SQL.
+export function eventHoursPrice(first, next, hours, packs = [], happy = false) {
+  const n = Number(next) || 0, H = Math.max(0, Math.floor(hours))
+  if (!H) return 0
+  const items = (packs || []).map((p) => {
+    const pr = happy && p?.happy_price !== '' && p?.happy_price != null ? p.happy_price : p?.price
+    return { h: Math.floor(Number(p?.hours)), pr: pr === '' || pr == null ? NaN : Number(pr) }
+  }).filter((k) => k.h >= 1 && Number.isFinite(k.pr))
+  const g = [0] // g[r] = cheapest r hours after the first block (extra hours at next, or packs)
+  for (let r = 1; r <= H; r++) g[r] = Math.min(g[r - 1] + n, ...items.filter((k) => k.h <= r).map((k) => k.pr + g[r - k.h]))
+  return Math.min(Number(first) + g[H - 1], ...items.filter((k) => k.h <= H).map((k) => k.pr + g[H - k.h]))
 }

@@ -41,7 +41,7 @@ const happyOn = (ev, settings, day) => ev.happy_first_price != null && isHappyDa
 const eventPrice = (ev, hours, players = 1, settings, day) => {
   const h = day && happyOn(ev, settings, day)
   const first = h ? Number(ev.happy_first_price) : firstPrice(ev), next = h ? Number(ev.happy_next_price ?? ev.next_hour_price ?? ev.price) || 0 : nextPrice(ev)
-  return eventHoursPrice(first, next, hours, ev.hour_packs) * players // owner, 30 Nov: hour packs (5h ₹500, 10h ₹800)
+  return eventHoursPrice(first, next, hours, ev.hour_packs, !!day && isHappyDay(settings, day)) * players // owner, 30 Nov: hour packs, normal + happy price
 }
 const covers = (ev, b, t) => { const s0 = new Date(b.slot_start).getTime(); return t >= s0 && t < s0 + (b.hours || 1) * ev.slot_minutes * 60_000 }
 const dayChip = (day) => !day ? 'Date TBA' : new Date(`${day}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
@@ -132,7 +132,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
           {eventImage(ev) && <img className="gx-event-img" src={eventImage(ev)} alt="" />}
           <div className="gx-event-name">{ev.name}</div>
           {ev.description && <div className="small">{ev.description}</div>}
-          <div className="muted small">{rs(firstPrice(ev))} first {durLabel(ev.slot_minutes)} · {rs(nextPrice(ev))} each extra{ev.happy_first_price != null ? ` · happy days ${rs(ev.happy_first_price)} + ${rs(ev.happy_next_price ?? nextPrice(ev))}` : ''}{(ev.hour_packs || []).map((k) => ` · ${durLabel(k.hours * ev.slot_minutes)} ${rs(k.price)}`).join('')} · up to {ev.max_hours || 1} · per head · {rs(ev.advance)} advance, non-refundable · {ev.capacity} at a time{ev.active ? '' : ' · switched off'}</div>
+          <div className="muted small">{rs(firstPrice(ev))} first {durLabel(ev.slot_minutes)} · {rs(nextPrice(ev))} each extra{ev.happy_first_price != null ? ` · happy days ${rs(ev.happy_first_price)} + ${rs(ev.happy_next_price ?? nextPrice(ev))}` : ''}{(ev.hour_packs || []).map((k) => ` · ${durLabel(k.hours * ev.slot_minutes)} ${rs(k.price)}${k.happy_price != null ? ` (happy ${rs(k.happy_price)})` : ''}`).join('')} · up to {ev.max_hours || 1} · per head · {rs(ev.advance)} advance, non-refundable · {ev.capacity} at a time{ev.active ? '' : ' · switched off'}</div>
           <div className="gx-kpis" style={{ marginTop: 12 }}>
             <div className="gx-kpi"><b>{bookings.length} / {totalSlots}</b><span>Booked</span></div>
             <div className="gx-kpi"><b>{rs(advance)}</b><span>Advances</span></div>
@@ -404,7 +404,8 @@ function EventSheet({ event, householdId, onClose, onDone }) {
           price: Number(f.first_hour_price ?? f.price) || 0, max_hours: Number(f.max_hours) || 1,
           happy_first_price: f.happy_first_price === '' || f.happy_first_price == null ? null : Number(f.happy_first_price),
           happy_next_price: f.happy_next_price === '' || f.happy_next_price == null ? null : Number(f.happy_next_price),
-          hour_packs: (f.hour_packs || []).filter((k) => Number(k.hours) >= 1 && k.price !== '' && k.price != null).map((k) => ({ hours: Number(k.hours), price: Number(k.price) })).sort((x, y) => x.hours - y.hours) }
+          hour_packs: (f.hour_packs || []).filter((k) => Number(k.hours) >= 1 && k.price !== '' && k.price != null)
+            .map((k) => ({ hours: Number(k.hours), price: Number(k.price), happy_price: k.happy_price === '' || k.happy_price == null ? null : Number(k.happy_price) })).sort((x, y) => x.hours - y.hours) }
     const res = event ? await supabase.from('shop_events').update(row).eq('id', event.id).select().single()
       : await supabase.from('shop_events').insert({ ...row, household_id: householdId }).select().single()
     setBusy(false)
@@ -448,15 +449,21 @@ function EventSheet({ event, householdId, onClose, onDone }) {
           <label>Happy days · first {Number(f.slot_minutes) === 60 ? 'hour' : 'slot'} (₹, empty = same)<input inputMode="numeric" value={f.happy_first_price ?? ''} onChange={set('happy_first_price')} placeholder="e.g. 150" /></label>
           <label>Happy days · each extra {Number(f.slot_minutes) === 60 ? 'hour' : 'slot'} (₹)<input inputMode="numeric" value={f.happy_next_price ?? ''} onChange={set('happy_next_price')} placeholder="e.g. 80" /></label>
           <div style={{ gridColumn: '1 / -1' }}>
-            <div className="caps muted">Hour packs · per player (owner: 5h ₹500, 10h ₹800)</div>
-            {(f.hour_packs || []).map((k, i) => (
-              <div key={i} className="grid2" style={{ alignItems: 'end', marginTop: 6 }}>
-                <label>{Number(f.slot_minutes) === 60 ? 'Hours' : 'Slots'}<input inputMode="numeric" value={k.hours ?? ''} onChange={(e) => setF({ ...f, hour_packs: f.hour_packs.map((x, j) => j === i ? { ...x, hours: e.target.value.replace(/\D/g, '') } : x) })} /></label>
-                <label>Price (₹)<span style={{ display: 'flex', gap: 6 }}><input inputMode="numeric" value={k.price ?? ''} onChange={(e) => setF({ ...f, hour_packs: f.hour_packs.map((x, j) => j === i ? { ...x, price: e.target.value.replace(/\D/g, '') } : x) })} />
-                  <button type="button" className="btn small ghost" aria-label="Remove pack" onClick={() => setF({ ...f, hour_packs: f.hour_packs.filter((_, j) => j !== i) })}>✕</button></span></label>
-              </div>
-            ))}
-            <button type="button" className="btn small ghost" style={{ marginTop: 6 }} onClick={() => setF({ ...f, hour_packs: [...(f.hour_packs || []), { hours: '', price: '' }] })}>+ Add hour pack</button>
+            {/* Owner, 30 Nov: fully his to set — any hours, a normal and a happy-day price each (empty happy = normal price). */}
+            <div className="caps muted">Hour packs · per player · normal and happy-day price</div>
+            {(f.hour_packs || []).map((k, i) => {
+              const put = (key) => (e) => setF({ ...f, hour_packs: f.hour_packs.map((x, j) => j === i ? { ...x, [key]: e.target.value.replace(/\D/g, '') } : x) })
+              return (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) auto', gap: 6, alignItems: 'end', marginTop: 6 }}>
+                  <label>{Number(f.slot_minutes) === 60 ? 'Hours' : 'Slots'}<input inputMode="numeric" value={k.hours ?? ''} onChange={put('hours')} placeholder="4" /></label>
+                  <label>Normal ₹<input inputMode="numeric" value={k.price ?? ''} onChange={put('price')} placeholder="400" /></label>
+                  <label>Happy ₹<input inputMode="numeric" value={k.happy_price ?? ''} onChange={put('happy_price')} placeholder="same" /></label>
+                  <button type="button" className="btn small ghost" aria-label="Remove pack" onClick={() => setF({ ...f, hour_packs: f.hour_packs.filter((_, j) => j !== i) })}>✕</button>
+                </div>
+              )
+            })}
+            <div className="muted small" style={{ marginTop: 4 }}>Other hours are worked out: the cheapest of the hourly price or packs + extra hours.</div>
+            <button type="button" className="btn small ghost" style={{ marginTop: 6 }} onClick={() => setF({ ...f, hour_packs: [...(f.hour_packs || []), { hours: '', price: '', happy_price: '' }] })}>+ Add hour pack</button>
           </div>
           <label>Most {Number(f.slot_minutes) === 60 ? 'hours' : 'slots'} per booking<input inputMode="numeric" value={f.max_hours ?? 1} onChange={set('max_hours')} /></label>
           <label>Systems at a time<input inputMode="numeric" value={f.capacity} onChange={set('capacity')} /></label>
