@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { useDialog } from '../../lib/dialog'
 import { RANKS, durLabel, eventHoursPrice, eventImage, isHappyDay, timeLabel, rs } from '../../lib/shop'
 import { ActionGrid, ActionSheet, Chips, Sheet, SheetActions, SumRow } from './ui'
-import { PhoneIcon, XIcon } from '../../lib/icons'
+import { PhoneIcon, TrashIcon, XIcon } from '../../lib/icons'
 import { UpiQrButton } from './UpiQr'
 import { useSwipe } from '../../lib/useSwipe'
 import { uploadShopImage } from '../../lib/media'
@@ -106,6 +106,21 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
   // Owner, 11 Nov: Arrived on a slot event (GTA VI) opens the Start sheet on the console in Slots — the event's price,
   // the advance taken off, timer + End & collect as usual (Floor takes it from pendingArrival).
   const arrive = (b) => { if (onArrived && ev?.format !== 'tournament') { setSheet(null); onArrived({ b, ev }) } else setStatus(b, 'arrived') }
+  // Owner, 1 Dec ("delete entry ka option — jiska time start hua ho uska bhi, pagal log aa rahe hain"): a wrong / fake
+  // booking goes as if it never happened — cancelled with nothing paid, and the timer it started cancelled too (no bill;
+  // any money taken on it comes off the day, like Cancel entry).
+  async function removeBooking(b) {
+    const started = !!b.session_id
+    if (!await dialog.confirm({ title: `Delete ${b.customer_name}’s booking?`, danger: true, confirmLabel: 'Delete', cancelLabel: 'Keep',
+      message: `It's removed as a mistake${Number(b.advance_paid) ? ` — the ${rs(b.advance_paid)} paid when booking no longer counts as money in` : ''}${started ? ', and the timer it started is cancelled (no bill)' : ''}.` })) return
+    if (started) {
+      const { error: e1 } = await supabase.from('shop_sessions').update({ status: 'cancelled', ended_at: new Date().toISOString() }).eq('id', b.session_id)
+      if (e1) { toast(e1.message); return }
+    }
+    const { error } = await supabase.from('shop_event_bookings').update({ status: 'cancelled', advance_paid: 0, amount: 0 }).eq('id', b.id)
+    setSheet(null)
+    if (error) toast(error.message); else { toast(`${b.customer_name}’s booking deleted`); loadBookings() }
+  }
   async function setStatus(b, status) {
     if (status === 'cancelled' && !await dialog.confirm({ title: `Cancel ${b.customer_name}’s booking?`, message: Number(b.advance_paid) ? `The ${rs(b.advance_paid)} advance is non-refundable. The hours open up for someone else.` : 'The hours open up for someone else.', confirmLabel: 'Cancel booking', cancelLabel: 'Keep', danger: true })) return
     const { error } = await supabase.from('shop_event_bookings').update({ status }).eq('id', b.id)
@@ -147,6 +162,27 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
       {ev && ev.format !== 'tournament' && (<>
         {/* Owner, 26 Nov ("jo date chali gayi hai woh kyu dikha raha hai"): only today and later days; once the
             event is over, its days stay as history under an "Event ended" note. */}
+        {/* Owner, 1 Dec: a booking from an earlier day that never came (past days are hidden) — show it on top with Arrived. */}
+        {(() => {
+          const today = ymd(new Date())
+          const earlier = bookings.filter((b) => b.status !== 'arrived' && ymd(new Date(b.slot_start)) < today)
+          if (!earlier.length) return null
+          return (
+            <div className="card gx-bookings">
+              <div className="card-head"><h3>Earlier days · not come yet <span className="muted">{earlier.length}</span></h3></div>
+              {earlier.map((b) => (
+                <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => setSheet({ kind: 'booking', booking: b })}>
+                  <span className="gx-badge sm ev">{new Date(b.slot_start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                  <div className="gx-run-main">
+                    <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> +{b.players - 1}</span> : ''}</div>
+                    <div className="muted small">{timeLabel(b.slot_start)} · {durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} paid` : 'not paid'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : ''}</div>
+                  </div>
+                  {b.payment_ok ? <button className="btn small primary" onClick={(e) => { e.stopPropagation(); arrive(b) }}>Arrived</button> : <span className="pill gx-pill ending">check</span>}
+                </div>
+              ))}
+            </div>
+          )
+        })()}
         {(() => {
           const today = ymd(new Date()), all = eventDays(ev), ahead = all.filter((d) => d >= today)
           return (<>
@@ -207,7 +243,8 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
             </div>
             <ActionGrid items={[
               b.customer_phone && { label: 'Call', icon: <PhoneIcon />, href: `tel:${b.customer_phone}` },
-              b.status !== 'cancelled' && { label: 'Cancel booking', icon: <XIcon />, onClick: () => setStatus(b, 'cancelled'), danger: true },
+              b.status !== 'cancelled' && b.status !== 'arrived' && { label: 'Cancel booking', icon: <XIcon />, onClick: () => setStatus(b, 'cancelled'), danger: true },
+              { label: 'Delete booking', icon: <TrashIcon />, onClick: () => removeBooking(b), danger: true },
             ]} />
           </ActionSheet>
         )
