@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabase'
 import { collectSplit, durLabel, endBill, hoursLabel2, inr, memberGiveBack, priceFor, rs, sessionEnd, timeLabel, useNow } from '../../../lib/shop'
 import { Chips, Sheet, SheetActions, SumRow } from '../ui'
@@ -80,7 +80,20 @@ export function ExtendSheet({ system, session, rates, settings, deposits = [], m
   const covered = mem ? Math.min(add, mem.left_minutes) : 0
   const extra = add > covered ? priceFor(rates, system.kind, add - covered, session.happy) * (session.players || 1) : 0
   const newEnd = sessionEnd({ ...session, minutes })
+  // Owner, 1 Dec ("2:10 ki pre-booking hai — extend kare to error aana chahiye"): how far this session can run before a
+  // booking needs its PC / PS5 (rpc shop_extend_until; shop_session_save refuses past it too).
+  const [limit, setLimit] = useState(undefined) // undefined = checking, null = nothing in the way
+  useEffect(() => {
+    let live = true
+    supabase.rpc('shop_extend_until', { p_session: session.id }).then(({ data }) => { if (live) setLimit(data || null) })
+    return () => { live = false }
+  }, [session.id])
+  const until = limit?.until ? new Date(limit.until) : null
+  const tooLong = (m) => !!until && sessionEnd({ ...session, minutes: session.minutes + m }).getTime() > until.getTime() + 30_000
+  const blocked = tooLong(add)
+  const clash = until && `${limit.what} at ${timeLabel(until)}${limit.who ? ` (${limit.who})` : ''}`
   async function save() {
+    if (blocked) { onDone(`Can’t extend: ${clash}. It can run only till ${timeLabel(until)}.`); return }
     if (pay === 'due' && session.customer_name === 'Walk-in') { onDone('Add the customer’s name first to keep it as dues.'); return }
     setBusy(true)
     const fromDep = pay === 'deposit' && dep ? Math.min(dep.balance, extra) : 0
@@ -95,7 +108,8 @@ export function ExtendSheet({ system, session, rates, settings, deposits = [], m
   }
   return (
     <Sheet title={`Extend ${session.system_name}`} sub={`${session.customer_name} · now ends ${timeLabel(sessionEnd(session))}`} onClose={onClose} onSubmit={save}>
-      <Chips options={[[30, '+30 min'], [60, '+1 hr'], [90, '+1h 30m'], [120, '+2 hr'], [180, '+3 hr'], [240, '+4 hr']]} value={add} onChange={setAdd} />
+      {clash && <div className="alert error" style={{ margin: 0 }}>Booked next: {clash}. {tooLong(30) ? 'No time to extend — the booking needs it.' : `It can run only till ${timeLabel(until)}.`}</div>}
+      <Chips options={[[30, '+30 min'], [60, '+1 hr'], [90, '+1h 30m'], [120, '+2 hr'], [180, '+3 hr'], [240, '+4 hr']].map(([m, l]) => [m, l, tooLong(m)])} value={add} onChange={setAdd} />
       <div className="gx-box">
         <SumRow label="New end" value={timeLabel(newEnd)} />
         {covered > 0 && <SumRow label={`From ${mem.plan_name} membership · ${hoursLabel2(mem.left_minutes - covered)} left after`} value={hoursLabel2(covered)} />}
@@ -107,7 +121,7 @@ export function ExtendSheet({ system, session, rates, settings, deposits = [], m
       {pay === 'deposit' && dep && extra > dep.balance && <p className="muted small" style={{ margin: 0 }}>{rs(dep.balance)} from the deposit, {rs(extra - dep.balance)} with the bill at the end.</p>}
       {pay === 'online' && <UpiQrButton settings={settings} amount={extra} note={`${session.system_name} extend · ${session.customer_name}`} />}
       {pay === 'split' && <SplitPay value={extra} cashPart={cashPart} setCashPart={setCashPart} settings={settings} note={`${session.system_name} extend · ${session.customer_name}`} />}
-      <SheetActions onClose={onClose} busy={busy} label="Extend" />
+      <SheetActions onClose={onClose} busy={busy} disabled={blocked || limit === undefined} label={limit === undefined ? 'Checking bookings…' : blocked ? 'Booked — can’t extend' : 'Extend'} />
     </Sheet>
   )
 }

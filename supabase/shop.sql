@@ -1761,3 +1761,118 @@ revoke execute on function private.event_amount(public.shop_events, date, int, i
 -- An hour pack with empty / 0 days in ⚙ → Rates → Hour packs is sold that way; the 10 hour pack was set to 0.
 alter table public.shop_memberships drop constraint shop_memberships_days_check;
 alter table public.shop_memberships add constraint shop_memberships_days_check check (days >= 0);
+
+-- migration extend_vs_bookings (+ _ps_console) — owner, 1 Dec: "PS5 1–2 baje khel raha hai, 2:10 ki pre-booking hai — employee
+-- extend kare to error aana chahiye". shop_extend_until(session) = the latest time a running session can go to before a booking
+-- (slot bookings, a booking for that exact PC, or an event booking like GTA VI) needs its PC / PS5. PC = one seat each
+-- (count-based, so a booking can take another free PC; a Which-PC booking always blocks its PC); PS5 = whole consoles (a
+-- booking needs a console; another group can't share the game). Looks 4 h past the current end. shop_session_save refuses an
+-- Extend past it ('Can't extend: PS5 is booked at 2:10 pm (name). It can run only till 2:10 pm.'); the Extend sheet greys
+-- out the chips that run into it.
+create or replace function public.shop_extend_until(p_session uuid)
+returns jsonb language plpgsql stable security invoker set search_path = '' as $$
+declare s public.shop_sessions; y public.shop_systems; e0 timestamptz; e1 timestamptz; seats int; need int; t timestamptz; occ int;
+        pin record; who text;
+begin
+  select * into s from public.shop_sessions where id = p_session;
+  if s.id is null or s.status <> 'running' then return null; end if;
+  select * into y from public.shop_systems where id = s.system_id;
+  if y.id is null then return null; end if;
+  e0 := private.session_end(s); e1 := e0 + interval '4 hours';
+  need := greatest(1, coalesce(s.players, 1));
+  -- a booking for this exact PC (Which PC) needs this one, whatever else is free
+  select b.starts_at, b.customer_name into pin from public.shop_bookings b
+   where b.system_id = y.id and b.status in ('requested', 'confirmed')
+     and b.starts_at + make_interval(mins => b.minutes) > e0 and b.starts_at < e1
+   order by b.starts_at limit 1;
+  -- PC: one seat per PC. PS5: a booking needs a whole console (a new group can't share someone else's game), so count
+  -- consoles: this session needs its console, a booking needs one, other running consoles hold theirs.
+  if y.kind = 'PS' then
+    need := 1;
+    select count(*) into seats from public.shop_systems x where x.household_id = s.household_id and x.kind = 'PS' and x.active;
+  else
+    select coalesce(sum(greatest(1, x.seats) - coalesce(cardinality(x.off_seats), 0)), 0) into seats
+      from public.shop_systems x where x.household_id = s.household_id and x.kind = y.kind and x.active;
+  end if;
+  for t in
+    select e0 union
+    select b.starts_at from public.shop_bookings b where b.household_id = s.household_id and b.kind = y.kind
+      and b.status in ('requested', 'confirmed') and b.starts_at > e0 and b.starts_at < e1
+    union
+    select eb.slot_start from public.shop_event_bookings eb join public.shop_events ev on ev.id = eb.event_id
+      where ev.household_id = s.household_id and ev.system_kind = y.kind and eb.status not in ('cancelled', 'arrived')
+      and eb.slot_start > e0 and eb.slot_start < e1
+    union
+    select x.started_at from public.shop_sessions x join public.shop_systems z on z.id = x.system_id
+      where x.household_id = s.household_id and z.kind = y.kind and x.status = 'running' and x.id <> s.id
+      and x.started_at > e0 and x.started_at < e1
+    order by 1
+  loop
+    if pin.starts_at is not null and pin.starts_at <= t then
+      return jsonb_build_object('until', greatest(pin.starts_at, e0), 'who', pin.customer_name, 'what', 'booked ' || y.name);
+    end if;
+    occ := coalesce((select sum(case when y.kind = 'PS' then 1 else greatest(1, b.players) end) from public.shop_bookings b where b.household_id = s.household_id and b.kind = y.kind
+             and b.status in ('requested', 'confirmed') and b.starts_at <= t and b.starts_at + make_interval(mins => b.minutes) > t), 0)
+         + coalesce((select sum(case when y.kind = 'PS' then 1 else greatest(1, eb.players) end) from public.shop_event_bookings eb join public.shop_events ev on ev.id = eb.event_id
+             where ev.household_id = s.household_id and ev.system_kind = y.kind and eb.status not in ('cancelled', 'arrived')
+             and eb.slot_start <= t and eb.slot_start + make_interval(mins => coalesce(eb.hours, 1) * ev.slot_minutes) > t), 0)
+         + case when y.kind = 'PS' then
+             (select count(distinct x.system_id) from public.shop_sessions x join public.shop_systems z on z.id = x.system_id
+               where x.household_id = s.household_id and z.kind = 'PS' and x.status = 'running' and x.system_id <> s.system_id
+               and x.started_at <= t and private.session_end(x) > t)::int
+           else coalesce((select sum(greatest(1, x.players)) from public.shop_sessions x join public.shop_systems z on z.id = x.system_id
+             where x.household_id = s.household_id and z.kind = y.kind and x.status = 'running' and x.id <> s.id
+             and x.started_at <= t and private.session_end(x) > t), 0) end;
+    if occ + need > seats then
+      who := coalesce(
+        (select b.customer_name from public.shop_bookings b where b.household_id = s.household_id and b.kind = y.kind
+           and b.status in ('requested', 'confirmed') and b.starts_at = t limit 1),
+        (select eb.customer_name || ' · ' || ev.name from public.shop_event_bookings eb join public.shop_events ev on ev.id = eb.event_id
+           where ev.household_id = s.household_id and ev.system_kind = y.kind and eb.status not in ('cancelled', 'arrived') and eb.slot_start = t limit 1));
+      return jsonb_build_object('until', t, 'who', who, 'what', case when y.kind = 'PS' then 'PS5 is booked' else 'every PC is taken' end);
+    end if;
+  end loop;
+  if pin.starts_at is not null then
+    return jsonb_build_object('until', greatest(pin.starts_at, e0), 'who', pin.customer_name, 'what', 'booked ' || y.name);
+  end if;
+  return null;
+end $$;
+grant execute on function public.shop_extend_until(uuid) to authenticated;
+revoke execute on function public.shop_extend_until(uuid) from anon, public;
+create or replace function public.shop_session_save(p_session uuid, p_add jsonb default '{}', p_set jsonb default '{}', p_note text default null, p_deposit jsonb default null)
+returns public.shop_sessions language plpgsql security invoker set search_path = '' as $$
+declare s public.shop_sessions; a jsonb := coalesce(p_add, '{}'); t jsonb := coalesce(p_set, '{}'); lim jsonb; u timestamptz;
+begin
+  select * into s from public.shop_sessions where id = p_session for update;
+  if s.id is null then raise exception 'This entry is gone. Refresh Slots.'; end if;
+  if t->>'status' = 'closed' and s.status <> 'running' then raise exception '% was already ended. Refresh Slots.', s.system_name; end if;
+  -- Owner, 1 Dec: an Extend that runs into a booking is refused (shop_extend_until).
+  if coalesce((a->>'minutes')::int, 0) > 0 and s.status = 'running' then
+    lim := public.shop_extend_until(p_session);
+    u := (lim->>'until')::timestamptz;
+    if u is not null and private.session_end(s) + make_interval(mins => (a->>'minutes')::int) > u then
+      raise exception 'Can’t extend: % at % (%). It can run only till %.', lim->>'what',
+        trim(to_char(u at time zone 'Asia/Kolkata', 'FMHH12:MI am')), coalesce(lim->>'who', 'booking'),
+        trim(to_char(u at time zone 'Asia/Kolkata', 'FMHH12:MI am'));
+    end if;
+  end if;
+  update public.shop_sessions set
+    minutes = minutes + coalesce((a->>'minutes')::int, 0),
+    member_minutes = member_minutes + coalesce((a->>'member_minutes')::int, 0),
+    extend_amount = extend_amount + coalesce((a->>'extend_amount')::numeric, 0),
+    fnb_while = fnb_while + coalesce((a->>'fnb_while')::numeric, 0),
+    discount = discount + coalesce((a->>'discount')::numeric, 0),
+    paid_cash = paid_cash + coalesce((a->>'paid_cash')::numeric, 0),
+    paid_online = paid_online + coalesce((a->>'paid_online')::numeric, 0),
+    paid_deposit = paid_deposit + coalesce((a->>'paid_deposit')::numeric, 0),
+    owed = greatest(0, owed + coalesce((a->>'owed')::numeric, 0)),
+    status = coalesce(t->>'status', status),
+    ended_at = case when t ? 'ended_at' then (t->>'ended_at')::timestamptz else ended_at end,
+    collected_at = case when t ? 'collected_at' then (t->>'collected_at')::timestamptz else collected_at end,
+    closed_by = case when t ? 'closed_by' then (t->>'closed_by')::uuid else closed_by end,
+    note = case when nullif(trim(p_note), '') is null then note else concat_ws(' · ', nullif(note, ''), p_note) end
+  where id = p_session returning * into s;
+  if s.paid_cash < 0 or s.paid_online < 0 or s.paid_deposit < 0 then raise exception 'That would make a payment negative.'; end if;
+  perform public.shop_deposit_use(s.household_id, p_deposit, s.id);
+  return s;
+end $$;

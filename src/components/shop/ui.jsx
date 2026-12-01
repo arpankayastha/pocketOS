@@ -48,8 +48,8 @@ export function ActionGrid({ items }) {
 export function Chips({ options, value, onChange, scroll }) {
   return (
     <div className={`chips ${scroll ? 'gx-scroll' : ''}`}>
-      {options.map(([v, label]) => (
-        <button type="button" key={String(v)} className={`chip chip-btn ${value === v ? 'on' : ''}`} onClick={() => onChange(v)}>{label}</button>
+      {options.map(([v, label, off]) => (
+        <button type="button" key={String(v)} className={`chip chip-btn ${value === v ? 'on' : ''}`} disabled={!!off} onClick={() => onChange(v)}>{label}</button>
       ))}
     </div>
   )
