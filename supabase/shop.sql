@@ -1876,3 +1876,76 @@ begin
   perform public.shop_deposit_use(s.household_id, p_deposit, s.id);
   return s;
 end $$;
+-- migration event_single_player_friend (owner, 1 Dec: "GTA 6 ki entry me single controller pe add friend kar de aur amount
+-- 300 Rs ek ghante ka · 2 3 controller hata de, single player game h"): an event can be single-player (one controller per
+-- booking, no players 2–3) with a "+ friend" option on that one controller at friend_price per hour (flat, every hour, any
+-- day). A booking with a friend is players 1, with_friend true, friend_name optional. Online: for a single-player event
+-- public_event_book reads p_players 2 as "with a friend" (same signature).
+alter table public.shop_events add column if not exists single_player boolean not null default false;
+alter table public.shop_events add column if not exists friend_price numeric(10,2);
+alter table public.shop_event_bookings add column if not exists with_friend boolean not null default false;
+alter table public.shop_event_bookings add column if not exists friend_name text;
+update public.shop_events set single_player = true, friend_price = 300 where name ilike 'GTA%' and format = 'slots';
+
+create or replace function public.public_event_book(p_event uuid, p_start timestamptz, p_hours int, p_players int, p_name text, p_phone text, p_upi_ref text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare e public.shop_events; v_phone text := private.clean_phone(p_phone); d date; t0 timestamptz; t1 timestamptz; amt numeric; v_id uuid;
+        v_friend boolean := false; v_players int := p_players;
+begin
+  select * into e from public.shop_events x where x.id = p_event and x.household_id = private.public_shop() and x.active and x.format = 'slots';
+  if e.id is null then raise exception 'This event isn’t taking bookings.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 or length(p_name) > 40 then raise exception 'Enter your name.'; end if;
+  if length(v_phone) <> 10 then raise exception 'Enter a 10-digit mobile number.'; end if;
+  if p_hours is null or p_hours < 1 or p_hours > coalesce(e.max_hours, 1) then raise exception 'Pick up to % slots.', coalesce(e.max_hours, 1); end if;
+  if e.single_player then
+    if p_players is null or p_players not in (1, 2) or (p_players = 2 and e.friend_price is null) then raise exception 'Too many players.'; end if;
+    v_friend := p_players = 2; v_players := 1;
+  elsif p_players is null or p_players < 1 or p_players > (case e.system_kind when 'PS' then 3 else 1 end) then raise exception 'Too many players.'; end if;
+  if p_start < now() then raise exception 'That time has passed.'; end if;
+  d := (p_start at time zone 'Asia/Kolkata')::date;
+  if d < e.starts_on or d > e.ends_on then raise exception 'Pick a day of the event.'; end if;
+  t0 := (d + e.open_time) at time zone 'Asia/Kolkata';
+  t1 := (d + e.close_time) at time zone 'Asia/Kolkata';
+  if t1 <= t0 then t1 := t1 + interval '1 day'; end if;
+  if p_start < t0 or p_start + make_interval(mins => p_hours * e.slot_minutes) > t1
+     or (extract(epoch from p_start - t0)::int % (e.slot_minutes * 60)) <> 0 then raise exception 'Pick one of the event’s slots.'; end if;
+  if (select count(*) from public.shop_event_bookings b where b.event_id = e.id and b.customer_phone = v_phone and b.status = 'booked') >= 3 then
+    raise exception 'You already have 3 bookings for this event. Call the shop to change them.';
+  end if;
+  amt := case when v_friend then e.friend_price * p_hours else private.event_amount(e, d, p_hours, v_players) end;
+  insert into public.shop_event_bookings (household_id, event_id, slot_start, hours, players, with_friend, customer_name, customer_phone, amount,
+    advance_paid, advance_mode, source, payment_ok, upi_ref, customer_id)
+  values (e.household_id, e.id, p_start, p_hours, v_players, v_friend, trim(p_name), v_phone, amt,
+    amt, case when amt > 0 then 'online' end, 'online', amt <= 0, nullif(trim(coalesce(p_upi_ref, '')), ''), private.my_customer_id())
+  returning shop_event_bookings.id into v_id;
+  return jsonb_build_object('id', v_id, 'code', upper(left(replace(v_id::text, '-', ''), 6)), 'amount', amt, 'advance', amt);
+exception when sqlstate '23P01' then
+  raise exception 'That slot just got full. Pick another.';
+end $$;
+
+create or replace function public.public_home()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare h uuid := private.public_shop(); today date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  return public.public_shop_info() || jsonb_build_object(
+    'hero_url', (select hero_url from public.shop_settings where household_id = h),
+    'social', (select jsonb_build_object('instagram', s.instagram_url, 'facebook', s.facebook_url, 'youtube', s.youtube_url, 'whatsapp', s.whatsapp_url) from public.shop_settings s where s.household_id = h),
+    'phone', (select contact_phone from public.shop_settings where household_id = h),
+    'membership', (select case when (membership->>'on')::boolean then membership end from public.shop_settings where household_id = h),
+    'jobs', (select count(*) from public.shop_vacancies where household_id = h and open),
+    'products', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'category', p.category, 'brand', p.brand, 'name', p.name,
+        'specs', p.specs, 'image_url', p.image_url, 'in_stock', p.in_stock) order by p.category, p.sort, p.created_at)
+      from public.shop_products p where p.household_id = h and p.active), '[]'),
+    'events', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', e.id, 'name', e.name, 'format', e.format, 'kind', e.system_kind, 'description', e.description, 'image_url', e.image_url,
+        'starts_on', e.starts_on, 'ends_on', e.ends_on, 'open_time', e.open_time, 'close_time', e.close_time,
+        'slot_minutes', e.slot_minutes, 'capacity', e.capacity, 'max_hours', e.max_hours, 'advance', e.advance,
+        'first_price', coalesce(e.first_hour_price, e.price), 'next_price', coalesce(e.next_hour_price, e.price),
+        'happy_first_price', e.happy_first_price, 'happy_next_price', e.happy_next_price, 'hour_packs', e.hour_packs,
+        'single_player', e.single_player, 'friend_price', e.friend_price,
+        'entry_fee', e.entry_fee, 'max_entries', e.max_entries,
+        'entries', (select count(*) from public.shop_entries x where x.event_id = e.id and x.status <> 'cancelled'))
+        order by e.starts_on nulls last, e.created_at)
+      from public.shop_events e where e.household_id = h and e.active and (e.ends_on is null or e.ends_on >= today)), '[]'));
+end $$;
+

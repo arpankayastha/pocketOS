@@ -62,7 +62,10 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
     const next = Number(evHappy ? ev.happy_next_price ?? ev.next_hour_price ?? ev.price : ev.next_hour_price ?? ev.price) || 0
     return (slots > 0 ? eventHoursPrice(first, next, slots, ev.hour_packs, !!happy) : 0) + (rest > 0 ? (slots > 0 ? priceFor(rates, system.kind, rest, evHappy) : first) : 0)
   }
-  const evTotal = evb ? (mins === evMins && count === (evb.players || 1) ? Number(evb.amount) : evGame(mins) * count) : 0
+  // Owner, 1 Dec: GTA VI with a friend on one controller = the event's friend price per hour (any part-hour pro rata by the hour).
+  const evFriend = !!evb?.with_friend && ev.friend_price != null
+  const evCalc = (m) => evFriend ? Math.round(Number(ev.friend_price) * m / ev.slot_minutes) : evGame(m) * count
+  const evTotal = evb ? (mins === evMins && count === (evb.players || 1) ? Number(evb.amount) : evCalc(mins)) : 0
   const evAdv = evb && evb.payment_ok !== false ? Math.min(Number(evb.advance_paid) || 0, evTotal) : 0
   const gaming = evb ? evTotal - evAdv : bookedSame ? Number(booking.amount) : gameRows.reduce((a, g) => a + g, 0)
   const bill = gaming + fnb
@@ -104,7 +107,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
         base_minutes: mins, minutes: mins, gaming_amount: g, fnb_before: f, players: 1, happy: happyNow, booking_id: booking?.id || null, event_booking_id: evb?.id || null,
         paid_cash, paid_online,
         membership_id: cover[i] ? member.id : null, member_minutes: cover[i],
-        owed: o, paid_deposit: d, note: [cover[i] && `Membership ${member.plan_name}${friendMember ? ` (${member.name}’s)` : ''}: ${hoursLabel2(cover[i])}`, o && `Due: ${f ? `game + F&B` : 'game'} ${inr(o)}`, d && friend && `From ${dep.name}’s deposit ${inr(d)}`, i === 0 && advUse > 0 && `Booking advance ${inr(advUse)} from deposit`, i === 0 && evb && `${ev.name}${evAdv ? ` · ${inr(evAdv)} advance paid when booking` : ''}`].filter(Boolean).join(' · ') || null,
+        owed: o, paid_deposit: d, note: [cover[i] && `Membership ${member.plan_name}${friendMember ? ` (${member.name}’s)` : ''}: ${hoursLabel2(cover[i])}`, o && `Due: ${f ? `game + F&B` : 'game'} ${inr(o)}`, d && friend && `From ${dep.name}’s deposit ${inr(d)}`, i === 0 && advUse > 0 && `Booking advance ${inr(advUse)} from deposit`, i === 0 && evb && `${ev.name}${evFriend ? ` · with ${evb.friend_name || 'a friend'}` : ''}${evAdv ? ` · ${inr(evAdv)} advance paid when booking` : ''}`].filter(Boolean).join(' · ') || null,
         ...(later ? { waiting: true, paused_at: t0 } : {}),
       }
     })
@@ -124,7 +127,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
         <div className="caps muted">{first.kind === 'PS' ? 'Console' : 'PC'} · where they sit</div>
         <Chips scroll options={others.map((x) => [x.id, x.name])} value={system.id} onChange={(id) => { const x = others.find((o) => o.id === id); setSystem(x); setPicked(freeOf(x).slice(0, Math.max(1, picked.length))) }} />
       </>)}
-      {multi && (<>
+      {multi && !ev?.single_player && (<>
         <div className="caps muted">Controllers · one customer each, charged per head</div>
         <div className="chips">{free.map((n) => <button type="button" key={n} className={`chip chip-btn ${picked.includes(n) ? 'on' : ''}`} onClick={() => toggle(n)}>🎮 {n}</button>)}</div>
       </>)}
@@ -162,7 +165,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
       </>)}
       <div className="gx-box">
         {evb ? (<>
-          <SumRow label={`${ev.name} · ${durLabel(mins)}${count > 1 ? ` × ${count}` : ''}${evHappy ? ' · happy day' : ''}`} value={rs(evTotal)} />
+          <SumRow label={`${ev.name} · ${durLabel(mins)}${evFriend ? ` · with ${evb.friend_name || 'a friend'}` : count > 1 ? ` × ${count}` : ''}${evHappy && !evFriend ? ' · happy day' : ''}`} value={rs(evTotal)} />
           {evAdv > 0 && <SumRow label={`Advance paid when booking (${evb.advance_mode || 'paid'})`} value={`−${rs(evAdv)}`} />}
         </>) : <SumRow label={`Gaming · ${durLabel(mins)}${count > 1 ? (groupRows ? ` · ${GROUP_NAMES[count] || `${count} players`}` : ` × ${count}`) : ''}${happy ? ' · happy hours' : ''}`} value={rs(gaming)} />}
         {covered > 0 && <SumRow label={`From ${member.plan_name} membership`} value={hoursLabel2(covered)} />}

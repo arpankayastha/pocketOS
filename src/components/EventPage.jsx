@@ -74,7 +74,9 @@ function Slots({ ev, info, me }) {
   const happyDay = !!day && (info?.happy_days || [3, 4, 5]).includes(new Date(`${day}T00:00`).getDay())
   const happy = happyDay && ev.happy_first_price != null
   const first = happy ? Number(ev.happy_first_price) : Number(ev.first_price), next = happy ? Number(ev.happy_next_price ?? ev.next_price) : Number(ev.next_price)
-  const amount = eventHoursPrice(first, next, hours, ev.hour_packs, happyDay) * players // owner, 30 Nov: hour packs, normal + happy price (same as private.event_amount)
+  // Owner, 1 Dec: single-player (GTA VI) = one controller; "+ friend" on it = friend_price per hour (players 2 → with a friend in public_event_book).
+  const solo = !!ev.single_player, pair = solo && players === 2 && ev.friend_price != null
+  const amount = pair ? Number(ev.friend_price) * hours : eventHoursPrice(first, next, hours, ev.hour_packs, happyDay) * players // owner, 30 Nov: hour packs, normal + happy price (same as private.event_amount)
   const advance = amount // owner, 14 Nov: the full amount is paid online when booking (was a ₹100 advance)
   const fits = (t) => {
     const i = slots.findIndex((s) => s.t === t)
@@ -97,7 +99,7 @@ function Slots({ ev, info, me }) {
       <div className="book-tick">✓</div>
       <h2>Booking sent</h2>
       <div className="book-code mono">{done.code}</div>
-      <p>{ev.name} · {when}{players > 1 ? ` · ${players} players` : ''} · {rs(done.amount)}</p>
+      <p>{ev.name} · {when}{pair ? ' · with a friend' : players > 1 ? ` · ${players} players` : ''} · {rs(done.amount)}</p>
       <p className="muted small">{done.advance ? `The shop confirms it once your ${rs(done.advance)} payment shows up. Nothing more to pay at the counter.` : 'Pay at the counter.'} Your booking shows on the home page.</p>
       <a className="btn block" href="#">Home</a>
     </div>
@@ -113,7 +115,10 @@ function Slots({ ev, info, me }) {
       <div className="chips gx-scroll">{days.map((d) => <button key={d} type="button" className={`chip chip-btn ${day === d ? 'on' : ''}`} onClick={() => setDay(d)}>{new Date(`${d}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</button>)}</div>
       <div className="caps muted">How long</div>
       <div className="chips">{Array.from({ length: ev.max_hours || 1 }, (_, i) => i + 1).map((h) => <button key={h} type="button" className={`chip chip-btn ${hours === h ? 'on' : ''}`} onClick={() => { setHours(h); setStart(null) }}>{durLabel(h * ev.slot_minutes)}</button>)}</div>
-      {ev.kind === 'PS' && (<>
+      {solo ? (ev.friend_price != null && (<>
+        <div className="caps muted">One controller · single-player game</div>
+        <div className="chips">{[[1, 'Alone'], [2, `+ Friend · ${rs(ev.friend_price)}/hr`]].map(([n, l]) => <button key={n} type="button" className={`chip chip-btn ${players === n ? 'on' : ''}`} onClick={() => setPlayers(n)}>{l}</button>)}</div>
+      </>)) : ev.kind === 'PS' && (<>
         <div className="caps muted">Players · price is per head</div>
         <div className="chips">{[1, 2, 3].map((n) => <button key={n} type="button" className={`chip chip-btn ${players === n ? 'on' : ''}`} onClick={() => setPlayers(n)}>{n}</button>)}</div>
       </>)}
@@ -124,7 +129,7 @@ function Slots({ ev, info, me }) {
         </div>
       )}
       <ContactFields name={name} setName={setName} phone={phone} setPhone={setPhone} />
-      <div className="book-total"><span className="muted">{durLabel(hours * ev.slot_minutes)}{players > 1 ? ` × ${players}` : ''}{happy || (happyDay && (ev.hour_packs || []).some((k) => k.happy_price != null)) ? ' · happy day price' : ''}</span><b>{rs(amount)}</b></div>
+      <div className="book-total"><span className="muted">{durLabel(hours * ev.slot_minutes)}{pair ? ' · with a friend' : players > 1 ? ` × ${players}` : ''}{!pair && (happy || (happyDay && (ev.hour_packs || []).some((k) => k.happy_price != null))) ? ' · happy day price' : ''}</span><b>{rs(amount)}</b></div>
       {error && <div className="alert error" style={{ margin: 0 }}>{error}</div>}
       <button className="btn primary block" disabled={!ready || busy} onClick={() => { setError(null); if (advance) setStep('pay'); else send() }}>{start ? (advance ? `Book · pay ${rs(advance)}` : 'Book') : 'Pick a start time'}</button>
     </div>

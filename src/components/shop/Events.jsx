@@ -38,7 +38,11 @@ const firstPrice = (ev) => Number(ev.first_hour_price ?? ev.price) || 0
 const nextPrice = (ev) => Number(ev.next_hour_price ?? ev.price) || 0
 // Owner, 11 Nov: GTA VI on the shop's happy days = its happy prices (₹150 first hour, ₹80 each extra) when set.
 const happyOn = (ev, settings, day) => ev.happy_first_price != null && isHappyDay(settings, day)
-const eventPrice = (ev, hours, players = 1, settings, day) => {
+// Owner, 1 Dec: a single-player event (GTA VI) is one controller per booking; "+ friend" on that controller = friend_price per hour.
+const withFriend = (ev, friend) => !!friend && ev.single_player && ev.friend_price != null
+const friendTag = (b) => b.with_friend ? <span className="muted"> + {b.friend_name || 'friend'}</span> : b.players > 1 ? <span className="muted"> +{b.players - 1}</span> : ''
+const eventPrice = (ev, hours, players = 1, settings, day, friend = false) => {
+  if (withFriend(ev, friend)) return Number(ev.friend_price) * hours
   const h = day && happyOn(ev, settings, day)
   const first = h ? Number(ev.happy_first_price) : firstPrice(ev), next = h ? Number(ev.happy_next_price ?? ev.next_hour_price ?? ev.price) || 0 : nextPrice(ev)
   return eventHoursPrice(first, next, hours, ev.hour_packs, !!day && isHappyDay(settings, day)) * players // owner, 30 Nov: hour packs, normal + happy price
@@ -147,7 +151,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
           {eventImage(ev) && <img className="gx-event-img" src={eventImage(ev)} alt="" />}
           <div className="gx-event-name">{ev.name}</div>
           {ev.description && <div className="small">{ev.description}</div>}
-          <div className="muted small">{rs(firstPrice(ev))} first {durLabel(ev.slot_minutes)} · {rs(nextPrice(ev))} each extra{ev.happy_first_price != null ? ` · happy days ${rs(ev.happy_first_price)} + ${rs(ev.happy_next_price ?? nextPrice(ev))}` : ''}{(ev.hour_packs || []).map((k) => ` · ${durLabel(k.hours * ev.slot_minutes)} ${rs(k.price)}${k.happy_price != null ? ` (happy ${rs(k.happy_price)})` : ''}`).join('')} · up to {ev.max_hours || 1} · per head · {rs(ev.advance)} advance, non-refundable · {ev.capacity} at a time{ev.active ? '' : ' · switched off'}</div>
+          <div className="muted small">{rs(firstPrice(ev))} first {durLabel(ev.slot_minutes)} · {rs(nextPrice(ev))} each extra{ev.happy_first_price != null ? ` · happy days ${rs(ev.happy_first_price)} + ${rs(ev.happy_next_price ?? nextPrice(ev))}` : ''}{(ev.hour_packs || []).map((k) => ` · ${durLabel(k.hours * ev.slot_minutes)} ${rs(k.price)}${k.happy_price != null ? ` (happy ${rs(k.happy_price)})` : ''}`).join('')} · up to {ev.max_hours || 1} · {ev.single_player ? `one controller${ev.friend_price != null ? `, + friend ${rs(ev.friend_price)}/hr` : ''}` : 'per head'} · {rs(ev.advance)} advance, non-refundable · {ev.capacity} at a time{ev.active ? '' : ' · switched off'}</div>
           <div className="gx-kpis" style={{ marginTop: 12 }}>
             <div className="gx-kpi"><b>{bookings.length} / {totalSlots}</b><span>Booked</span></div>
             <div className="gx-kpi"><b>{rs(advance)}</b><span>Advances</span></div>
@@ -174,7 +178,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
                 <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => setSheet({ kind: 'booking', booking: b })}>
                   <span className="gx-badge sm ev">{new Date(b.slot_start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
                   <div className="gx-run-main">
-                    <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> +{b.players - 1}</span> : ''}</div>
+                    <div className="gx-name">{b.customer_name}{friendTag(b)}</div>
                     <div className="muted small">{timeLabel(b.slot_start)} · {durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} paid` : 'not paid'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : ''}</div>
                   </div>
                   {b.payment_ok ? <button className="btn small primary" onClick={(e) => { e.stopPropagation(); arrive(b) }}>Arrived</button> : <span className="pill gx-pill ending">check</span>}
@@ -216,7 +220,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
                 <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => setSheet({ kind: 'booking', booking: b })}>
                   <span className="gx-badge sm ev">{timeLabel(b.slot_start).replace(/:00| /g, '')}</span>
                   <div className="gx-run-main">
-                    <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> +{b.players - 1}</span> : ''}</div>
+                    <div className="gx-name">{b.customer_name}{friendTag(b)}</div>
                     <div className="muted small">{durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} ${b.advance_mode}` : 'no advance'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : b.status === 'arrived' ? ' · arrived' : ''}</div>
                   </div>
                   {!b.payment_ok ? <button className="btn small primary" onClick={(e) => { e.stopPropagation(); received(b) }}>Received</button>
@@ -233,7 +237,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
       {sheet?.kind === 'booking' && (() => {
         const b = sheet.booking
         return (
-          <ActionSheet title={b.customer_name} sub={`${timeLabel(b.slot_start)} – ${timeLabel(new Date(b.slot_start).getTime() + (b.hours || 1) * ev.slot_minutes * 60_000)}${b.players > 1 ? ` · ${b.players} players` : ''}`} onClose={() => setSheet(null)}
+          <ActionSheet title={b.customer_name} sub={`${timeLabel(b.slot_start)} – ${timeLabel(new Date(b.slot_start).getTime() + (b.hours || 1) * ev.slot_minutes * 60_000)}${b.with_friend ? ` · with ${b.friend_name || 'a friend'}` : b.players > 1 ? ` · ${b.players} players` : ''}`} onClose={() => setSheet(null)}
             primary={b.status === 'cancelled' ? null : !b.payment_ok ? <button type="button" className="btn primary" onClick={() => received(b)}>Received</button> : b.status !== 'arrived' ? <button type="button" className="btn primary" onClick={() => arrive(b)}>Arrived</button> : null}>
             <div className="gx-details">
               {[['Amount', rs(b.amount)], [Number(b.advance_paid) >= Number(b.amount) ? 'Paid in full' : 'Advance', Number(b.advance_paid) ? `${rs(b.advance_paid)} · ${b.advance_mode}` : 'none'], ['Payment', b.payment_ok ? 'checked' : 'to check'],
@@ -319,7 +323,7 @@ function EventSummary({ ev, bookings, sessions, onOpen }) {
           <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => onOpen(b)}>
             <span className="gx-badge sm ev">{new Date(b.slot_start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
             <div className="gx-run-main">
-              <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> +{b.players - 1}</span> : ''}</div>
+              <div className="gx-name">{b.customer_name}{friendTag(b)}</div>
               <div className="muted small">{timeLabel(b.slot_start)} · {durLabel((b.hours || 1) * ev.slot_minutes)} · {statusOf(b)}</div>
             </div>
             <b>{rs(b.amount)}</b>
@@ -352,11 +356,14 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [players, setPlayers] = useState(1)
+  const [friend, setFriend] = useState(false)
+  const [friendName, setFriendName] = useState('')
+  const pair = withFriend(ev, friend)
   const [pick, setPick] = useState(1) // an hour chip, or 'other' (owner, 30 Nov: "custom option" — any number of hours)
   const [typed, setTyped] = useState('')
   const hours = pick === 'other' ? Math.min(12, Math.max(1, Math.floor(Number(typed)) || 1)) : pick
   const tooLong = pick === 'other' && hours > freeHours
-  const total = eventPrice(ev, hours, players, settings, slot)
+  const total = eventPrice(ev, hours, ev.single_player ? 1 : players, settings, slot, friend)
   const end = slot.getTime() + hours * ev.slot_minutes * 60_000
   const [mode, setMode] = useState(Number(ev.advance) ? 'online' : 'none')
   // Owner, 14 Nov: some pay the whole amount when booking — "Advance ₹100" or "Full ₹300".
@@ -368,7 +375,8 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
     setBusy(true); setError(null)
     const { error } = await supabase.from('shop_event_bookings').insert({
       household_id: householdId, event_id: ev.id, slot_start: slot.toISOString(),
-      customer_name: name.trim(), customer_phone: phone.trim() || null, players, hours, amount: total,
+      customer_name: name.trim(), customer_phone: phone.trim() || null, players: ev.single_player ? 1 : players, hours, amount: total,
+      with_friend: pair, friend_name: pair ? friendName.trim() || null : null,
       advance_paid: paid, advance_mode: mode === 'none' ? null : mode,
     })
     setBusy(false)
@@ -386,13 +394,19 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
           {tooLong && <span className="small neg">Only {durLabel(freeHours * ev.slot_minutes)} free from {timeLabel(slot)} — it may not save if someone is booked after that.</span>}
         </label>
       )}
-      <div className="caps muted">Players · charged per head</div>
-      <Chips options={Array.from({ length: ev.system_kind === 'PS' ? 3 : 1 }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={setPlayers} />
+      {ev.single_player ? (<>
+        <div className="caps muted">One controller · single-player game</div>
+        {ev.friend_price != null && <Chips options={[[false, 'Alone'], [true, `+ Friend · ${rs(ev.friend_price)}/hr`]]} value={friend} onChange={setFriend} />}
+        {pair && <label>Friend’s name<input value={friendName} onChange={(e) => setFriendName(e.target.value)} placeholder="Optional" /></label>}
+      </>) : (<>
+        <div className="caps muted">Players · charged per head</div>
+        <Chips options={Array.from({ length: ev.system_kind === 'PS' ? 3 : 1 }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={setPlayers} />
+      </>)}
       <div className="caps muted">Full payment {rs(total)} · non-refundable once paid</div>
       <Chips options={[['online', 'Online / scanner'], ['cash', 'Cash'], ['none', 'Not paid yet']]} value={mode} onChange={setMode} />
       {mode === 'online' && <UpiQrButton settings={settings} amount={paid} note={`${ev.name} ${full ? 'payment' : 'advance'} · ${name.trim() || 'customer'}`} />}
       <div className="gx-box">
-        {(() => {
+        {pair ? <SumRow label={`With a friend · ${durLabel(hours * ev.slot_minutes)} × ${rs(ev.friend_price)}`} value={rs(total)} /> : (() => {
           const h = happyOn(ev, settings, slot), f = h ? Number(ev.happy_first_price) : firstPrice(ev), n = h ? Number(ev.happy_next_price ?? nextPrice(ev)) : nextPrice(ev)
           const pack = total < (f + (hours - 1) * n) * players // an hour pack is cheaper (owner, 30 Nov: 5h ₹500, 10h ₹800)
           return pack ? <SumRow label={`${durLabel(hours * ev.slot_minutes)} · pack price${players > 1 ? ` × ${players}` : ''}`} value={rs(total)} /> : (<>
@@ -441,6 +455,7 @@ function EventSheet({ event, householdId, onClose, onDone }) {
           price: Number(f.first_hour_price ?? f.price) || 0, max_hours: Number(f.max_hours) || 1,
           happy_first_price: f.happy_first_price === '' || f.happy_first_price == null ? null : Number(f.happy_first_price),
           happy_next_price: f.happy_next_price === '' || f.happy_next_price == null ? null : Number(f.happy_next_price),
+          single_player: !!f.single_player, friend_price: f.single_player && f.friend_price !== '' && f.friend_price != null ? Number(f.friend_price) : null,
           hour_packs: (f.hour_packs || []).filter((k) => Number(k.hours) >= 1 && k.price !== '' && k.price != null)
             .map((k) => ({ hours: Number(k.hours), price: Number(k.price), happy_price: k.happy_price === '' || k.happy_price == null ? null : Number(k.happy_price) })).sort((x, y) => x.hours - y.hours) }
     const res = event ? await supabase.from('shop_events').update(row).eq('id', event.id).select().single()
@@ -502,6 +517,8 @@ function EventSheet({ event, householdId, onClose, onDone }) {
             <div className="muted small" style={{ marginTop: 4 }}>Other hours are worked out: the cheapest of the hourly price or packs + extra hours.</div>
             <button type="button" className="btn small ghost" style={{ marginTop: 6 }} onClick={() => setF({ ...f, hour_packs: [...(f.hour_packs || []), { hours: '', price: '', happy_price: '' }] })}>+ Add hour pack</button>
           </div>
+          <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={!!f.single_player} onChange={(e) => setF({ ...f, single_player: e.target.checked })} /> Single-player game · one controller per booking (no 2–3 players)</label>
+          {f.single_player && <label style={{ gridColumn: '1 / -1' }}>With a friend on the same controller · ₹ per {Number(f.slot_minutes) === 60 ? 'hour' : 'slot'} (empty = no friend option)<input inputMode="numeric" value={f.friend_price ?? ''} onChange={(e) => setF({ ...f, friend_price: e.target.value.replace(/\D/g, '') })} placeholder="e.g. 300" /></label>}
           <label>Most {Number(f.slot_minutes) === 60 ? 'hours' : 'slots'} per booking<input inputMode="numeric" value={f.max_hours ?? 1} onChange={set('max_hours')} /></label>
           <label>Systems at a time<input inputMode="numeric" value={f.capacity} onChange={set('capacity')} /></label>
           <label>Advance, non-refundable (₹)<input inputMode="numeric" value={f.advance} onChange={set('advance')} /></label>

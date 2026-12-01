@@ -58,7 +58,7 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
     const x = pendingArrival.current
     if (!x) return
     pendingArrival.current = null
-    const need = x.b.players || 1
+    const need = x.ev.single_player ? 1 : x.b.players || 1 // owner, 1 Dec: single-player events use one controller
     const sys = shop.systems.find((y) => y.kind === x.ev.system_kind && y.active !== false && freeSeats(y).length >= need)
     if (!sys) { toast(`No free ${x.ev.system_kind === 'PS' ? 'PS5 controllers' : 'PC'} for ${x.b.customer_name} right now`); return }
     setSheet({ kind: 'start', system: sys, seats: freeSeats(sys).slice(0, need), eventBooking: x })
