@@ -129,7 +129,7 @@ export default function Cash({ shop, householdId, toast, admin }) {
               <b className={d.kind === 'add' ? 'pos' : ''}>{d.kind === 'add' ? '+' : '−'}{rs(d.amount)}</b></div>
           ))}</div>
           <ActionGrid items={[
-            { label: `Return ${rs(open.deposit.balance)}`, icon: <CashIcon />, onClick: () => { setSheet({ refund: open.deposit }); setOpen(null) } },
+            { label: 'Return / minus ₹', icon: <CashIcon />, onClick: () => { setSheet({ refund: open.deposit }); setOpen(null) } },
             { label: 'Delete', icon: <XIcon />, onClick: () => { setSheet({ deduct: open.deposit }); setOpen(null) }, danger: true },
           ]} />
         </ActionSheet>
@@ -329,7 +329,9 @@ function DeleteDepositSheet({ row, householdId, onClose, onDone }) {
 // Owner, 19 Oct: "puts in ₹100, uses ₹50, asks for the ₹50 back when leaving" — give back what's left (or part of
 // it). Saved as a deposit 'refund' (cash from the drawer, or sent online): the balance drops and it's money out today.
 function RefundSheet({ row, householdId, onClose, onDone }) {
-  const [amount, setAmount] = useState(String(Math.round(row.balance)))
+  // Owner, 2 Dec: "140 deposit me se 20 liye to 20 cut" — the button said "Return ₹140", so staff thought it was all
+  // or nothing. The amount now starts empty: type any part (₹20) or tap "All".
+  const [amount, setAmount] = useState('')
   const [mode, setMode] = useState('cash')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -344,9 +346,12 @@ function RefundSheet({ row, householdId, onClose, onDone }) {
     onDone(`${rs(value)} returned to ${row.name}${row.balance - value > 0.5 ? ` · ${rs(row.balance - value)} still in their deposit` : ''}`)
   }
   return (
-    <Sheet title={`Return deposit · ${row.name}`} sub={`${rs(row.balance)} left in their deposit`} onClose={onClose} onSubmit={save}>
+    <Sheet title={`Return / minus deposit · ${row.name}`} sub={`${rs(row.balance)} left in their deposit`} onClose={onClose} onSubmit={save}>
       {error && <div className="alert error">{error}</div>}
-      <label>Amount to give back (₹)<input autoFocus inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></label>
+      <label>Amount to take out (₹) · any part<input autoFocus inputMode="numeric" value={amount} placeholder={`e.g. 20 · up to ${rs(row.balance)}`} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></label>
+      <Chips options={[[String(Math.round(row.balance)), `All ${rs(row.balance)}`]]} value={amount} onChange={setAmount} />
+      {value > 0 && <div className="small muted">{rs(value)} out · <b className="pos">{rs(row.balance - value)}</b> stays in the deposit.</div>}
+      {Number(amount) > row.balance && <div className="small neg">Only {rs(row.balance)} is in the deposit.</div>}
       <Chips options={[['cash', 'Cash from drawer'], ['online', 'Sent online']]} value={mode} onChange={setMode} />
       <label>Note (optional)<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. leaving early" /></label>
       <SheetActions onClose={onClose} busy={busy} disabled={!value} label={`Return ${rs(value)}`} />
