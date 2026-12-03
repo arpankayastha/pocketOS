@@ -68,7 +68,10 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
     const named = b.system_id && shop.systems.find((x) => x.id === b.system_id && freeSeats(x).length >= need)
     const sys = named || shop.systems.find((x) => x.kind === b.kind && freeSeats(x).length >= need)
     if (!sys) { toast(`No free ${b.kind === 'PS' ? 'PS5 controllers' : 'PC'} right now`); return }
-    setSheet({ kind: 'start', system: sys, seats: freeSeats(sys).slice(0, need), booking: b })
+    // Owner, 2 Dec: a + Book on membership hours starts on that plan (same sheet as Slots → Members).
+    const member = b.membership_id ? (shop.members || []).find((m) => m.id === b.membership_id && m.left_minutes > 0) : null
+    if (b.membership_id && !member) toast('Their membership has no hours left · bill at the normal rate')
+    setSheet({ kind: 'start', system: sys, seats: freeSeats(sys).slice(0, need), booking: b, member })
   }
   async function pause(list, on) {
     const t = new Date()

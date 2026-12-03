@@ -99,7 +99,7 @@ export function SlotCalendar({ shop, onBook, onArrived, toast }) {
         <ActionSheet title={openB.customer_name} sub={`${timeLabel(openB.starts_at)} – ${timeLabel(new Date(openB.starts_at).getTime() + openB.minutes * 60_000)}${openB.players > 1 ? ` · ${openB.players} players` : ''}`} onClose={() => setOpenB(null)}>
           <div className="gx-details">
             {[['Where', openB.kind === 'PS' ? 'PS5' : shop.systems.find((x) => x.id === openB.system_id)?.name || 'Any PC'], ['Amount', rs(openB.amount)],
-              ['Payment', openB.source === 'counter' ? (Number(openB.paid) > 0 ? `${rs(openB.paid)} advance · ${openB.paid_mode}` : 'at the counter') : openB.status === 'requested' ? 'online · to check' : 'paid online'],
+              ['Payment', openB.source === 'counter' ? (openB.membership_id ? '★ membership hours' : Number(openB.paid) > 0 ? (openB.paid_mode === 'deposit' ? `${rs(openB.paid)} from deposit · cut at Start` : `${rs(openB.paid)} advance · ${openB.paid_mode}`) : 'at the counter') : openB.status === 'requested' ? 'online · to check' : 'paid online'],
               ...timeHistory(openB), ['Mobile', openB.customer_phone], ['Booked by', openB.source === 'online' ? 'online' : openB.entered_by || 'staff'], ['Note', openB.note], ['Code', shortCode(openB.id)]]
               .filter(([, v]) => v).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
           </div>

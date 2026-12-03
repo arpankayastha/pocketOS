@@ -1949,3 +1949,38 @@ begin
       from public.shop_events e where e.household_id = h and e.active and (e.ends_on is null or e.ends_on >= today)), '[]'));
 end $$;
 
+-- migration booking_from_deposit_member (owner, 2 Dec: "booking wale me payment mode me deposit wala portion add kar, deposit
+-- me se cut hona chahiye · membership wala bhi"): Slots → + Book's Payment adds "From deposit" and "★ Membership".
+-- From deposit = paid_mode 'deposit': the booking's paid is held from the customer's deposit (no money in, no deposit row
+-- now — like a cash advance, Arrived → Start takes it off the deposit, so the Daily check stays right); refused when more
+-- than the deposit less what other confirmed bookings already hold. Membership = shop_bookings.membership_id: Arrived
+-- starts it on that plan's hours (StartSheet memberLock), time past the plan is collected at End.
+alter table public.shop_bookings drop constraint shop_bookings_paid_mode_check;
+alter table public.shop_bookings add constraint shop_bookings_paid_mode_check check (paid_mode in ('cash', 'online', 'deposit'));
+alter table public.shop_bookings add column if not exists membership_id uuid references public.shop_memberships(id) on delete set null;
+
+create or replace function public.shop_book_counter(p_booking jsonb, p_advance numeric default 0, p_mode text default null)
+returns uuid language plpgsql set search_path = '' as $$
+declare b public.shop_bookings; bal numeric; held numeric;
+begin
+  insert into public.shop_bookings (household_id, kind, starts_at, minutes, players, customer_name, customer_phone, system_id, amount, status, source, paid, paid_mode, note, membership_id)
+  values ((p_booking->>'household_id')::uuid, p_booking->>'kind', (p_booking->>'starts_at')::timestamptz, (p_booking->>'minutes')::int,
+    coalesce((p_booking->>'players')::int, 1), p_booking->>'customer_name', p_booking->>'customer_phone', (p_booking->>'system_id')::uuid,
+    coalesce((p_booking->>'amount')::numeric, 0), 'confirmed', 'counter', coalesce(p_advance, 0), case when p_advance > 0 then p_mode end, nullif(p_booking->>'note', ''),
+    (p_booking->>'membership_id')::uuid)
+  returning * into b;
+  if p_advance > 0 and p_mode = 'deposit' then
+    bal := public.shop_deposit_balance(b.household_id, b.customer_name, b.customer_phone);
+    select coalesce(sum(x.paid), 0) into held from public.shop_bookings x
+      where x.household_id = b.household_id and x.id <> b.id and x.paid_mode = 'deposit' and x.status = 'confirmed'
+        and (x.customer_phone = b.customer_phone or lower(trim(x.customer_name)) = lower(trim(b.customer_name)));
+    if p_advance > coalesce(bal, 0) - held + 0.5 then
+      raise exception 'Only % is free in %’s deposit.', to_char(greatest(coalesce(bal, 0) - held, 0), 'FM₹999990'), b.customer_name;
+    end if;
+  elsif p_advance > 0 then
+    insert into public.shop_deposits (household_id, customer_name, customer_phone, kind, amount, mode)
+    values (b.household_id, b.customer_name, b.customer_phone, 'add', p_advance, p_mode);
+  end if;
+  return b.id;
+end $$;
+

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useDialog } from '../../../lib/dialog'
 import { supabase } from '../../../lib/supabase'
 import PcPicker from '../../PcPicker'
-import { DURATIONS, durLabel, priceFor, rs, shortCode, timeLabel } from '../../../lib/shop'
+import { balanceFor, customerKey, DURATIONS, durLabel, hoursLabel2, memberFor, priceFor, rs, shortCode, timeLabel } from '../../../lib/shop'
 import { ActionGrid, ActionSheet, Chips, Sheet, SheetActions, SumRow } from '../ui'
 import { ClockPlusIcon, PhoneIcon, XIcon } from '../../../lib/icons'
 import { UpiQrButton } from '../UpiQr'
@@ -102,7 +102,7 @@ export function Bookings({ systems = [], bookings = [], eventChecks = [], entryC
         pill: req ? 'Payment?' : b.source === 'counter' ? 'Booked' : 'Paid',
         details: [
           ['When', `${day(b.starts_at)} ${timeLabel(b.starts_at)} – ${until(b)}`], ['Where', b.kind === 'PS' ? 'PS5' : pc || 'Any PC'], ['Amount', rs(b.amount)],
-          ['Payment', b.source === 'counter' ? (Number(b.paid) > 0 ? `${rs(b.paid)} advance · ${b.paid_mode}` : 'at the counter') : req ? 'online · to check' : 'paid online'],
+          ['Payment', b.source === 'counter' ? (b.membership_id ? '★ membership hours' : Number(b.paid) > 0 ? (b.paid_mode === 'deposit' ? `${rs(b.paid)} from deposit · cut at Start` : `${rs(b.paid)} advance · ${b.paid_mode}`) : 'at the counter') : req ? 'online · to check' : 'paid online'],
           ['Group', group.length > 1 ? `${group.length} people · ${group.map((x) => x.customer_name).join(', ')}${req ? ' · one payment for all' : ''}` : null],
           ...timeHistory(b), ['UPI ref', b.upi_ref], ['Mobile', b.customer_phone], ['Booked by', b.source === 'counter' ? b.entered_by || 'staff' : 'online'], ['Checked by', b.handled_by], ['Note', b.note], ['Code', shortCode(b.id)]],
         main: req ? { label: 'Received', run: () => update('shop_bookings', b, { status: 'confirmed' }, 'Payment received · booking confirmed') }
@@ -201,14 +201,28 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
     setTime(t.toISOString())
   }
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d })
+  // Owner, 2 Dec: Payment can come from the customer's deposit (held now, taken off at Arrived → Start, like a cash
+  // advance) or from their membership hours (Arrived starts it on the plan). Deposit "free" = balance less what other
+  // confirmed bookings already hold (shop_book_counter checks the same).
+  const dep = name.trim().length >= 2 ? balanceFor(shop.deposits || [], name, phone) : null
+  const key = customerKey(name, phone)
+  const held = (shop.bookings || []).filter((b) => b.paid_mode === 'deposit' && b.status === 'confirmed' && customerKey(b.customer_name, b.customer_phone) === key).reduce((a, b) => a + Number(b.paid || 0), 0)
+  const depFree = dep ? Math.max(0, Math.round(dep.balance - held)) : 0
+  const member = memberFor(shop.members || [], name, phone, kind)
+  const memberMins = member ? Math.min(member.left_minutes, mins * players) : 0
+  const payOptions = [['counter', 'Pay at the counter'], ['cash', 'Advance · cash'], ['online', 'Advance · online'],
+    ...(depFree > 0 ? [['deposit', `From deposit · ${rs(depFree)}`]] : []), ...(member ? [['member', `★ ${member.plan_name} · ${hoursLabel2(member.left_minutes)} left`]] : [])]
+  const payNow = payOptions.some((o) => o[0] === pay) ? pay : 'counter' // the name changed and the deposit / plan isn't theirs
   async function save() {
+    const pay = payNow
     const digits = phone.replace(/\D/g, '').slice(-10)
     if (digits.length !== 10) { setError('Enter a 10-digit mobile number.'); return }
-    const paid = pay === 'counter' ? 0 : Number(adv) || 0
+    const paid = pay === 'counter' || pay === 'member' ? 0 : pay === 'deposit' ? Math.min(Number(adv) || 0, depFree) : Number(adv) || 0
+    if (pay === 'deposit' && !paid) { setError('Type how much comes from the deposit.'); return }
     setBusy(true); setError(null)
     // One call: the booking and its advance (kept as the customer's deposit, money in today) — rpc shop_book_counter.
     const { error } = await supabase.rpc('shop_book_counter', {
-      p_booking: { household_id: householdId, kind, starts_at: time, minutes: mins, players, customer_name: name.trim(), customer_phone: digits, system_id: kind === 'PC' ? system || null : null, amount, note: note.trim() || null },
+      p_booking: { household_id: householdId, kind, starts_at: time, minutes: mins, players, customer_name: name.trim(), customer_phone: digits, system_id: kind === 'PC' ? system || null : null, amount, note: note.trim() || null, membership_id: pay === 'member' && member ? member.id : null },
       p_advance: paid, p_mode: paid ? pay : null,
     })
     setBusy(false)
@@ -236,16 +250,23 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
       {custom && time && !customFits && <div className="alert error" style={{ margin: 0 }}>Not free for the whole {durLabel(mins)} from {timeLabel(time)}{players > 1 ? ` for ${players} players` : ''} — you can still book it.</div>}
       <PcPicker kind={kind} start={time} minutes={mins} value={system} onChange={setSystem} />
       <div className="caps muted">Payment</div>
-      <Chips options={[['counter', 'Pay at the counter'], ['cash', 'Advance · cash'], ['online', 'Advance · online']]} value={pay} onChange={(v) => { setPay(v); if (v !== 'counter' && !adv) setAdv(String(amount)) }} />
-      {pay !== 'counter' && (<>
+      <Chips options={payOptions} value={payNow} onChange={(v) => { setPay(v); if (v === 'deposit') setAdv(String(Math.min(amount, depFree))); else if (v !== 'counter' && v !== 'member' && !adv) setAdv(String(amount)) }} />
+      {(payNow === 'cash' || payNow === 'online') && (<>
         <label>Advance (₹)<input inputMode="numeric" value={adv} onChange={(e) => setAdv(e.target.value.replace(/\D/g, ''))} /></label>
-        {pay === 'online' && <UpiQrButton settings={shop.settings} amount={Number(adv) || 0} note={`Booking advance · ${name.trim() || 'customer'}`} />}
+        {payNow === 'online' && <UpiQrButton settings={shop.settings} amount={Number(adv) || 0} note={`Booking advance · ${name.trim() || 'customer'}`} />}
       </>)}
+      {payNow === 'deposit' && (<>
+        <label>From {dep.name}’s deposit (₹)<input inputMode="numeric" value={adv} onChange={(e) => setAdv(e.target.value.replace(/\D/g, ''))} /></label>
+        <div className="small muted">{rs(Math.min(Number(adv) || 0, depFree))} is held for this booking and cut from the deposit when they arrive (Arrived → Start){held > 0 ? ` · ${rs(held)} already held for other bookings` : ''}.{Number(adv) > depFree ? ` Only ${rs(depFree)} is free.` : ''}</div>
+      </>)}
+      {payNow === 'member' && <div className="small muted">★ Arrived starts it on {member.name}’s {member.plan_name} hours ({hoursLabel2(memberMins)} from the plan){mins * players > memberMins ? ` · ${hoursLabel2(mins * players - memberMins)} over the plan is collected at End` : ' · nothing to pay'}.</div>}
       <label>Note (optional)<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. birthday, wants PC3" /></label>
       <div className="gx-box">
         <SumRow label={`${kind === 'PS' ? 'PS5' : 'PC'} · ${durLabel(mins)}${players > 1 ? ` × ${players}` : ''}${happy ? ' · happy hours' : ''}`} value={rs(amount)} />
-        {pay !== 'counter' && <SumRow label="Advance now" value={`−${rs(adv || 0)}`} />}
-        <SumRow strong label="At the counter" value={rs(Math.max(0, amount - (pay === 'counter' ? 0 : Number(adv) || 0)))} />
+        {(payNow === 'cash' || payNow === 'online') && <SumRow label="Advance now" value={`−${rs(adv || 0)}`} />}
+        {payNow === 'deposit' && <SumRow label="From deposit (cut at Start)" value={`−${rs(Math.min(Number(adv) || 0, depFree))}`} />}
+        {payNow === 'member' ? <SumRow strong label="From membership" value={hoursLabel2(memberMins)} />
+          : <SumRow strong label="At the counter" value={rs(Math.max(0, amount - (payNow === 'counter' ? 0 : payNow === 'deposit' ? Math.min(Number(adv) || 0, depFree) : Number(adv) || 0)))} />}
       </div>
       <SheetActions onClose={onClose} busy={busy} disabled={!time || name.trim().length < 2 || phone.replace(/\D/g, '').length < 10} label={time ? `Book ${timeLabel(time)}` : 'Pick a time'} />
     </Sheet>

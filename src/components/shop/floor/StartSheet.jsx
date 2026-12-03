@@ -39,7 +39,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
   const count = picked.length
   const happyNow = evb ? (ev.happy_first_price != null && happy) : happy
   const each = priceFor(rates, system.kind, mins, happyNow)
-  const bookedSame = booking && mins === booking.minutes && count === (booking.players || 1)
+  const bookedSame = booking && !memberLock && mins === booking.minutes && count === (booking.players || 1)
   // Membership hours (owner, 3 Nov): a member's time comes off their plan first; only time past it is charged.
   // Owner, 3 Nov: a friend can play on a member's hours, like a shared deposit — "Use a membership" + whose.
   // Owner, 4 Nov ("employee galati na kare"): a member's entry starts only from Slots → Members (memberLock) — same
