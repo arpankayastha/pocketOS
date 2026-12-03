@@ -144,15 +144,23 @@ export default function Cash({ shop, householdId, toast, admin }) {
   )
 }
 
-const sessionHasPay = (s) => Number(s.paid_cash) + Number(s.paid_online) > 0
+// Owner, 3 Dec: "end & collect kiya hai to Playing · part paid · paid kyu" (it was paid in full at Start) and
+// deposit-paid lines said "Cash ₹0" — the line now names how it was paid: Cash / Online / Deposit ₹X / Owes ₹X,
+// and a GTA VI (event) session says so, with what was paid when booking.
+function payWays(s) {
+  const ways = [Number(s.paid_cash) > 0 && 'Cash', Number(s.paid_online) > 0 && 'Online', Number(s.paid_deposit) > 0 && `Deposit ${rs(s.paid_deposit)}`].filter(Boolean)
+  const ev = s.event_booking_id && (s.note || '').split(' · ')
+  const evPart = ev ? [ev[0], (ev.find((x) => /advance paid when booking/.test(x)) || '').replace('advance paid when booking', 'paid when booking')].filter(Boolean).join(' · ') : ''
+  return { ways, evPart }
+}
 function payLabel(s) {
+  const { ways, evPart } = payWays(s)
+  const owed = Number(s.owed) > 0 ? `Owes ${rs(s.owed)}` : ''
   if (s.status === 'running') {
     const due = Math.max(0, sessionTotal(s) - Number(s.paid_cash) - Number(s.paid_online) - Number(s.paid_deposit || 0) - Number(s.owed || 0))
-    return `${s.waiting ? 'Waiting' : 'Playing'}${sessionHasPay(s) ? ' · part paid' : ''}${Number(s.owed) ? ` · ${rs(s.owed)} in dues` : ''}${due ? ` · ${rs(due)} to collect` : Number(s.owed) ? '' : ' · paid'}`
+    return [evPart, s.waiting ? 'Waiting' : 'Playing', due ? `${rs(due)} to collect` : !owed && 'paid', ways.length && (due ? `paid so far: ${ways.join(' + ')}` : ways.join(' + ')), owed].filter(Boolean).join(' · ')
   }
-  if (Number(s.owed) > 0) return `Owes ${rs(s.owed)}`
-  if (Number(s.paid_cash) && Number(s.paid_online)) return 'Cash + Online'
-  return Number(s.paid_online) ? 'Online' : 'Cash'
+  return [evPart, ways.join(' + ') || (owed || evPart ? '' : 'Nothing paid'), owed].filter(Boolean).join(' · ')
 }
 
 
