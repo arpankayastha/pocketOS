@@ -154,15 +154,15 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
           <div className="muted small">{rs(firstPrice(ev))} first {durLabel(ev.slot_minutes)} · {rs(nextPrice(ev))} each extra{ev.happy_first_price != null ? ` · happy days ${rs(ev.happy_first_price)} + ${rs(ev.happy_next_price ?? nextPrice(ev))}` : ''}{(ev.hour_packs || []).map((k) => ` · ${durLabel(k.hours * ev.slot_minutes)} ${rs(k.price)}${k.happy_price != null ? ` (happy ${rs(k.happy_price)})` : ''}`).join('')} · up to {ev.max_hours || 1} · {ev.single_player ? `one controller${ev.friend_price != null ? `, + friend ${rs(ev.friend_price)}/hr` : ''}` : 'per head'} · {rs(ev.advance)} advance, non-refundable · {ev.capacity} at a time{ev.active ? '' : ' · switched off'}</div>
           <div className="gx-kpis" style={{ marginTop: 12 }}>
             <div className="gx-kpi"><b>{bookings.length} / {totalSlots}</b><span>Booked</span></div>
-            <div className="gx-kpi"><b>{rs(advance)}</b><span>Advances</span></div>
+            {admin && <div className="gx-kpi"><b>{rs(advance)}</b><span>Advances</span></div>}{/* owner, 6 Dec: collection totals for the admin only */}
           </div>
         </div>
-        <EventSummary ev={ev} bookings={allBookings} sessions={evSessions} onOpen={(b) => setSheet({ kind: 'booking', booking: b })} />
+        <EventSummary ev={ev} admin={admin} bookings={allBookings} sessions={evSessions} onOpen={(b) => setSheet({ kind: 'booking', booking: b })} />
         {admin && <button className="btn block gx-new-event" style={{ order: 9 }} onClick={() => setSheet({ kind: 'event', event: null })}>+ New event</button>}
       </>)}
       </div>
       <div className="gx-col">
-      {ev?.format === 'tournament' && <Entries ev={ev} settings={settings} householdId={householdId} toast={toast} />}
+      {ev?.format === 'tournament' && <Entries ev={ev} admin={admin} settings={settings} householdId={householdId} toast={toast} />}
       {ev && ev.format !== 'tournament' && (<>
         {/* Owner, 26 Nov ("jo date chali gayi hai woh kyu dikha raha hai"): only today and later days; once the
             event is over, its days stay as history under an "Event ended" note. */}
@@ -276,7 +276,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
 // every booking of this event across all its days, and the money for this event only — paid when booking
 // (advance / full, cancelled ones' kept too) + what was collected at the counter on the sessions it started.
 function sessionPaid(s) { return s ? Number(s.paid_cash || 0) + Number(s.paid_online || 0) + Number(s.paid_deposit || 0) + Number(s.dues_back || 0) : 0 }
-function EventSummary({ ev, bookings, sessions, onOpen }) {
+function EventSummary({ ev, admin, bookings, sessions, onOpen }) {
   const [all, setAll] = useState(false)
   const sessOf = (b) => sessions.filter((s) => s.event_booking_id === b.id && s.status !== 'cancelled')
   const live = bookings.filter((b) => b.status !== 'cancelled')
@@ -307,17 +307,17 @@ function EventSummary({ ev, bookings, sessions, onOpen }) {
   ], rows)
   return (
     <div className="card gx-ev-summary">
-      <div className="card-head"><h3>All bookings <span className="muted">{live.length}</span></h3>{rows.length > 0 && <button type="button" className="btn small ghost" onClick={exportCsv}>Excel</button>}</div>
+      <div className="card-head"><h3>All bookings <span className="muted">{live.length}</span></h3>{admin && rows.length > 0 && <button type="button" className="btn small ghost" onClick={exportCsv}>Excel</button>}</div>
       <div className="gx-kpis">
-        <div className="gx-kpi"><b>{rs(atBooking + atCounter)}</b><span>Collected</span></div>
+        {admin && <div className="gx-kpi"><b>{rs(atBooking + atCounter)}</b><span>Collected</span></div>}
         <div className="gx-kpi"><b>{players}</b><span>Players · {Math.round(hours * 10) / 10} h</span></div>
       </div>
-      <div className="gx-details" style={{ marginTop: 10 }}>
-        <div><span>Paid when booking</span><b>{rs(atBooking)}</b></div>
-        <div><span>Collected at the counter</span><b>{rs(atCounter)}</b></div>
-        {dues > 0 && <div><span>Still in dues</span><b>{rs(dues)}</b></div>}
+      {(admin || cancelled > 0) && <div className="gx-details" style={{ marginTop: 10 }}>
+        {admin && <div><span>Paid when booking</span><b>{rs(atBooking)}</b></div>}
+        {admin && <div><span>Collected at the counter</span><b>{rs(atCounter)}</b></div>}
+        {admin && dues > 0 && <div><span>Still in dues</span><b>{rs(dues)}</b></div>}
         {cancelled > 0 && <div><span>Cancelled</span><b>{cancelled}</b></div>}
-      </div>
+      </div>}
       {rows.length === 0 ? <div className="muted small" style={{ marginTop: 10 }}>No bookings yet.</div> : <div style={{ marginTop: 10 }}>
         {shown.map((b) => (
           <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => onOpen(b)}>
@@ -546,7 +546,7 @@ function TournamentHead({ ev, admin, onEdit }) {
   )
 }
 
-function Entries({ ev, settings, householdId, toast }) {
+function Entries({ ev, admin, settings, householdId, toast }) {
   const dialog = useDialog()
   const [rows, setRows] = useState(null)
   const [adding, setAdding] = useState(false)
@@ -568,7 +568,7 @@ function Entries({ ev, settings, householdId, toast }) {
   return (<>
     <div className="gx-kpis">
       <div className="gx-kpi"><b>{rows?.length ?? '…'}{ev.max_entries ? ` / ${ev.max_entries}` : ''}</b><span>Entries</span></div>
-      <div className="gx-kpi"><b>{rs(fees)}</b><span>Fees received</span></div>
+      {admin && <div className="gx-kpi"><b>{rs(fees)}</b><span>Fees received</span></div>}
     </div>
     <div className="card">
       <div className="card-head"><h3>Players</h3>{ev.active && <button className="btn small primary" onClick={() => setAdding(true)}>+ Add entry</button>}</div>
