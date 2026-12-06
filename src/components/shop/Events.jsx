@@ -287,6 +287,10 @@ function EventSummary({ ev, admin, bookings, sessions, onOpen }) {
   const players = live.reduce((a, b) => a + (b.players || 1), 0)
   const hours = live.reduce((a, b) => a + (b.hours || 1) * (b.players || 1) * ev.slot_minutes / 60, 0)
   const cancelled = bookings.length - live.length
+  // Owner, 6 Dec: staff see only today's collection — paid when booking today + collected at the counter today.
+  const day0 = new Date(new Date().setHours(0, 0, 0, 0))
+  const todayAtBooking = bookings.filter((b) => new Date(b.created_at) >= day0).reduce((a, b) => a + advOk(b), 0)
+  const todayAtCounter = live.reduce((a, b) => a + sessOf(b).filter((s) => new Date(s.started_at) >= day0).reduce((x, s) => x + sessionPaid(s), 0), 0)
   const statusOf = (b) => {
     if (b.status === 'cancelled') return advOk(b) ? `cancelled · ${rs(advOk(b))} kept` : 'cancelled'
     if (!b.payment_ok) return 'payment to check'
@@ -309,7 +313,8 @@ function EventSummary({ ev, admin, bookings, sessions, onOpen }) {
     <div className="card gx-ev-summary">
       <div className="card-head"><h3>All bookings <span className="muted">{live.length}</span></h3>{admin && rows.length > 0 && <button type="button" className="btn small ghost" onClick={exportCsv}>Excel</button>}</div>
       <div className="gx-kpis">
-        {admin && <div className="gx-kpi"><b>{rs(atBooking + atCounter)}</b><span>Collected</span></div>}
+        {admin ? <div className="gx-kpi"><b>{rs(atBooking + atCounter)}</b><span>Collected</span></div>
+          : <div className="gx-kpi"><b>{rs(todayAtBooking + todayAtCounter)}</b><span>Collected today</span></div>}
         <div className="gx-kpi"><b>{players}</b><span>Players · {Math.round(hours * 10) / 10} h</span></div>
       </div>
       {(admin || cancelled > 0) && <div className="gx-details" style={{ marginTop: 10 }}>
