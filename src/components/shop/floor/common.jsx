@@ -1,5 +1,5 @@
 // Small helpers shared by the Slots screens (Floor.jsx and the sheets in this folder).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabase'
 import { balanceFor, cashOnline, depositBalances, minutesLeft, rs, timeLabel } from '../../../lib/shop'
 import { UpiQrButton } from '../UpiQr'
@@ -76,3 +76,23 @@ export const timeHistory = (b) => (b.first_starts_at ? [['First booked for', whe
   ...(b.time_changes || []).map((c, i) => [`Change ${i + 1}`, `${timeLabel(c.from)} → ${whenLabel(c.to)}${c.by ? ` · by ${c.by}` : ''}`])] : [])
 
 export const ymdLocal = (d) => d.toLocaleDateString('en-CA')
+
+// Owner, 4 Dec: "GTA VI ki booking Slots wale me bhi dikhni chahiye · 6 baje booking hai to PS5 available kyu" — event
+// (slot) bookings between from and to, shaped like slot bookings: { ev, kind, starts_at, minutes, customer_name, … }.
+export function useEventBookings(householdId, from, to, version) {
+  const [rows, setRows] = useState([])
+  const f = from?.toISOString(), t = to?.toISOString()
+  useEffect(() => {
+    if (!householdId || !f) return
+    let live = true
+    supabase.from('shop_event_bookings').select('id, slot_start, hours, players, customer_name, customer_phone, with_friend, friend_name, status, shop_events(name, slot_minutes, system_kind, format)')
+      .eq('household_id', householdId).in('status', ['booked', 'arrived']).gte('slot_start', f).lt('slot_start', t).order('slot_start')
+      .then(({ data }) => { if (live) setRows((data || []).filter((b) => b.shop_events?.format === 'slots').map((b) => ({
+        id: b.id, ev: b.shop_events.name, kind: b.shop_events.system_kind, starts_at: b.slot_start, minutes: (b.hours || 1) * b.shop_events.slot_minutes,
+        customer_name: b.customer_name + (b.with_friend ? ` + ${b.friend_name || 'friend'}` : ''), customer_phone: b.customer_phone, players: b.players || 1,
+        status: b.status === 'booked' ? 'confirmed' : 'arrived',
+      }))) })
+    return () => { live = false }
+  }, [householdId, f, t, version])
+  return rows
+}

@@ -1984,3 +1984,53 @@ begin
   return b.id;
 end $$;
 
+-- migration event_bookings_hold_systems (owner, 4 Dec: "6 bje ka GTA VI booking hai to PS5 kyu available dikh rha h" and
+-- "GTA VI booking slot wale me bhi dikhna chahiye"): a GTA VI (event) booking not yet arrived now holds its systems in
+-- private.free_systems, so Slots → Calendar, + Book and the website see the PS5 as taken for those hours. A PS5 event
+-- booking takes the whole console (single-player game — same rule as shop_extend_until); a PC one takes one seat per
+-- player. Arrived bookings are already counted through their running session.
+create or replace function private.free_systems(p_household uuid, p_kind text, p_from timestamptz, p_to timestamptz)
+returns integer language sql stable security definer set search_path = '' as $$
+  select greatest(0,
+         coalesce((select sum(seats - coalesce(cardinality(off_seats), 0)) from public.shop_systems where household_id = p_household and kind = p_kind and active), 0)::int
+       - coalesce((select sum(b.players) from public.shop_bookings b where b.household_id = p_household and b.kind = p_kind
+            and b.status in ('requested', 'confirmed') and b.starts_at < p_to and b.starts_at + make_interval(mins => b.minutes) > p_from), 0)::int
+       - coalesce((select sum(greatest(1, s.players)) from public.shop_sessions s join public.shop_systems y on y.id = s.system_id
+            where s.household_id = p_household and y.kind = p_kind and s.status = 'running'
+              and s.started_at < p_to and private.session_end(s) > p_from), 0)::int
+       - coalesce((select sum(case when p_kind = 'PS'
+                     then (select coalesce(max(y.seats - coalesce(cardinality(y.off_seats), 0)), 1) from public.shop_systems y where y.household_id = p_household and y.kind = 'PS' and y.active)
+                     else greatest(1, eb.players) end)
+            from public.shop_event_bookings eb join public.shop_events e on e.id = eb.event_id
+            where eb.household_id = p_household and e.system_kind = p_kind and e.format = 'slots' and eb.status = 'booked'
+              and eb.slot_start < p_to and eb.slot_start + make_interval(mins => eb.hours * e.slot_minutes) > p_from), 0)::int)
+$$;
+
+-- + Book's cash / online advance is saved as the customer's deposit (so Start takes it off); the deposit row now says
+-- what it is ("Advance for booking · PC Fri 4 Dec 6:30 pm") — owner, 4 Dec: "deposit me automatically add ho rha hai".
+create or replace function public.shop_book_counter(p_booking jsonb, p_advance numeric default 0, p_mode text default null)
+returns uuid language plpgsql set search_path = '' as $$
+declare b public.shop_bookings; bal numeric; held numeric;
+begin
+  insert into public.shop_bookings (household_id, kind, starts_at, minutes, players, customer_name, customer_phone, system_id, amount, status, source, paid, paid_mode, note, membership_id)
+  values ((p_booking->>'household_id')::uuid, p_booking->>'kind', (p_booking->>'starts_at')::timestamptz, (p_booking->>'minutes')::int,
+    coalesce((p_booking->>'players')::int, 1), p_booking->>'customer_name', p_booking->>'customer_phone', (p_booking->>'system_id')::uuid,
+    coalesce((p_booking->>'amount')::numeric, 0), 'confirmed', 'counter', coalesce(p_advance, 0), case when p_advance > 0 then p_mode end, nullif(p_booking->>'note', ''),
+    (p_booking->>'membership_id')::uuid)
+  returning * into b;
+  if p_advance > 0 and p_mode = 'deposit' then
+    bal := public.shop_deposit_balance(b.household_id, b.customer_name, b.customer_phone);
+    select coalesce(sum(x.paid), 0) into held from public.shop_bookings x
+      where x.household_id = b.household_id and x.id <> b.id and x.paid_mode = 'deposit' and x.status = 'confirmed'
+        and (x.customer_phone = b.customer_phone or lower(trim(x.customer_name)) = lower(trim(b.customer_name)));
+    if p_advance > coalesce(bal, 0) - held + 0.5 then
+      raise exception 'Only % is free in %’s deposit.', to_char(greatest(coalesce(bal, 0) - held, 0), 'FM₹999990'), b.customer_name;
+    end if;
+  elsif p_advance > 0 then
+    insert into public.shop_deposits (household_id, customer_name, customer_phone, kind, amount, mode, note)
+    values (b.household_id, b.customer_name, b.customer_phone, 'add', p_advance, p_mode,
+      'Advance for booking · ' || case b.kind when 'PS' then 'PS5' else 'PC' end || ' ' || to_char(b.starts_at at time zone 'Asia/Kolkata', 'Dy DD Mon HH12:MI am'));
+  end if;
+  return b.id;
+end $$;
+

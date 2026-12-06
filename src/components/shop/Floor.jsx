@@ -9,6 +9,7 @@ import { StartSheet } from './floor/StartSheet'
 import { CollectSheet, EndSheet, ExtendSheet, FnbSheet } from './floor/PaySheets'
 import { Bookings, BookSheet } from './floor/Bookings'
 import { SlotCalendar } from './floor/Calendar'
+import { useEventBookings } from './floor/common'
 import MembersCard from './floor/MembersCard'
 
 // The Floor ("Slots" tab): every system with its live state. Free → Start; playing → + F&B, Extend, Pause, End.
@@ -52,6 +53,14 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
   const view = fixedView || savedView
   const setViewSaved = (v) => { setView(v); try { localStorage.setItem('gx.slotsView', v) } catch { /* ignore */ } }
   const done = (msg) => { setSheet(null); toast(msg); shop.reload() }
+  // Owner, 4 Dec: "6 baje GTA VI booking hai to PS5 available kyu dikh raha" — a free tile shows the next booking today
+  // that needs it (an event booking holds the whole PS5; a slot booking a PS5 or the PC it named), and Start warns.
+  const todayFrom = new Date(new Date().setHours(0, 0, 0, 0)), todayTo = new Date(todayFrom.getTime() + 30 * 3600_000)
+  const evToday = useEventBookings(householdId, todayFrom, todayTo, (shop.bookings || []).length + ':' + shop.sessions.length)
+  const nextFor = (sys) => [...evToday.filter((b) => b.status === 'confirmed' && b.kind === sys.kind),
+    ...(shop.bookings || []).filter((b) => b.status === 'confirmed' && b.kind === sys.kind && (sys.kind === 'PS' || b.system_id === sys.id))]
+    .filter((b) => new Date(b.starts_at).getTime() + b.minutes * 60_000 > Date.now() && new Date(b.starts_at) < todayTo)
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0] || null
 
   // A GTA VI (event) booking marked Arrived in Events: open its Start sheet on a console with enough free controllers.
   useEffect(() => {
@@ -108,7 +117,7 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
   const freeTiles = shop.systems.flatMap((sys) => {
     const free = freeSeats(sys)
     if (!free.length) return []
-    return [{ sys, seats: free, sub: seatsOf(sys) > 1 ? `${free.length} of ${working(sys)} controllers` : sys.kind === 'PS' ? 'PlayStation' : 'PC' }]
+    return [{ sys, seats: free, next: nextFor(sys), sub: seatsOf(sys) > 1 ? `${free.length} of ${working(sys)} controllers` : sys.kind === 'PS' ? 'PlayStation' : 'PC' }]
   })
   // Everyone on the floor, one row each (a PS5 player with friends holds more controllers but is one row).
   const playingList = shop.systems.flatMap((sys) => {
@@ -146,8 +155,9 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
           <div className="card-head"><h3>Free now</h3><span className="muted small">Tap to start</span></div>
           <div className="gx-freegrid">
             {freeTiles.map((t) => (
-              <button key={t.sys.id} type="button" className={`gx-freetile ${t.sys.kind === 'PS' ? 'ps' : ''}`} onClick={() => setSheet({ kind: 'start', system: t.sys, seats: t.seats.slice(0, 1) })}>
+              <button key={t.sys.id} type="button" className={`gx-freetile ${t.sys.kind === 'PS' ? 'ps' : ''}`} onClick={() => setSheet({ kind: 'start', system: t.sys, seats: t.seats.slice(0, 1), next: t.next })}>
                 <b>{t.sys.name}</b><span>{t.sub}</span>
+                {t.next && <span className="gx-due">Booked {timeLabel(t.next.starts_at)}{t.next.ev ? ` · ${t.next.ev.replace(/ launch$/i, '')}` : ''}</span>}
               </button>
             ))}
           </div>
@@ -169,7 +179,7 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
       {sheet?.kind === 'session' && <SessionSheet system={sheet.system} seat={sheet.seat} s={sheet.session} now={now} member={sheet.session.membership_id ? shop.members.find((m) => m.id === sheet.session.membership_id) : null} bank={(shop.paymentsIn || []).filter((x) => x.match_kind === 'session' && x.match_id === sheet.session.id)} bankOn={(shop.paymentsIn || []).length > 0} onClose={close}
         onAction={(kind) => setSheet({ ...sheet, kind })} onPause={(on) => pause([sheet.session], on)} onStart={() => startWaiting(sheet.session)} onCancel={() => cancelWaiting(sheet.session)} />}
       {sheet?.kind === 'controllers' && <ControllersSheet systems={multi} holders={holders} off={off} onSet={setOff} onClose={close} />}
-      {sheet?.kind === 'start' && <StartSheet system={sheet.system} seats={sheet.seats} freeOf={freeSeats} systems={shop.systems} booking={sheet.booking} eventBooking={sheet.eventBooking || null} memberLock={sheet.member || null} dues={shop.dues} deposits={shop.deposits} members={shop.members} rates={shop.rates} settings={shop.settings} happy={isHappyDay(shop.settings)} householdId={householdId} onClose={close} onDone={done} />}
+      {sheet?.kind === 'start' && <StartSheet system={sheet.system} seats={sheet.seats} freeOf={freeSeats} systems={shop.systems} booking={sheet.booking} eventBooking={sheet.eventBooking || null} next={sheet.next || null} memberLock={sheet.member || null} dues={shop.dues} deposits={shop.deposits} members={shop.members} rates={shop.rates} settings={shop.settings} happy={isHappyDay(shop.settings)} householdId={householdId} onClose={close} onDone={done} />}
       {sheet?.kind === 'book' && <BookSheet shop={shop} householdId={householdId} initial={sheet.initial} onClose={close} onDone={done} />}
       {sheet?.kind === 'collect' && <CollectSheet session={sheet.session} settings={shop.settings} onClose={close} onDone={done} />}
       {sheet?.kind === 'fnb' && <FnbSheet session={sheet.session} settings={shop.settings} deposits={shop.deposits} householdId={householdId} onClose={close} onDone={done} />}

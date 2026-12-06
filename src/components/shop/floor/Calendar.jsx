@@ -4,7 +4,7 @@ import { supabase } from '../../../lib/supabase'
 import { rs, shortCode, timeLabel } from '../../../lib/shop'
 import { ActionGrid, ActionSheet, Chips } from '../ui'
 import { ClockPlusIcon, PhoneIcon, XIcon } from '../../../lib/icons'
-import { timeHistory, ymdLocal } from './common'
+import { timeHistory, ymdLocal, useEventBookings } from './common'
 import { ChangeTimeSheet } from './Bookings'
 import { CancelledBookings } from './Cancelled'
 
@@ -39,6 +39,9 @@ export function SlotCalendar({ shop, onBook, onArrived, toast }) {
     ]).then(([a, b]) => { if (live) { setAvail(a.data || []); setList(b.data || []) } })
     return () => { live = false }
   }, [day, version, shop.systems])
+  const dayFrom = new Date(`${day}T00:00`), dayTo = new Date(dayFrom); dayTo.setDate(dayTo.getDate() + 1); dayTo.setHours(6)
+  const evRows = useEventBookings(shop.systems[0]?.household_id, dayFrom, dayTo, version)
+  const all = [...list, ...evRows].sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))
   const total = shop.systems.filter((x) => x.kind === kind).reduce((a, x) => a + (x.seats || 1) - (x.off_seats || []).filter((n) => n <= (x.seats || 1)).length, 0)
   // hour rows from the half-hour availability
   const hours = []
@@ -48,11 +51,11 @@ export function SlotCalendar({ shop, onBook, onArrived, toast }) {
     hours.push({
       t: a.t, end: t1, free: Math.min(a[kind], b ? b[kind] : a[kind]), freeFirstHalf: a[kind],
       past: t1 <= Date.now(),
-      bookings: list.filter((x) => x.kind === kind && new Date(x.starts_at).getTime() < t1 && new Date(x.starts_at).getTime() + x.minutes * 60_000 > t0),
+      bookings: all.filter((x) => x.kind === kind && new Date(x.starts_at).getTime() < t1 && new Date(x.starts_at).getTime() + x.minutes * 60_000 > t0),
     })
   }
   const label = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }))
-  const mine = list.filter((x) => x.kind === kind)
+  const mine = all.filter((x) => x.kind === kind)
   const count = mine.length
   const [showPast, setShowPast] = useState(false)
   const [openB, setOpenB] = useState(null)
@@ -79,13 +82,14 @@ export function SlotCalendar({ shop, onBook, onArrived, toast }) {
           {mine.length === 0 ? <div className="muted small">No {kind === 'PS' ? 'PS5' : 'PC'} bookings this day.</div> : mine.map((b) => {
             const today = new Date(b.starts_at).toDateString() === new Date().toDateString()
             return (
-              <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => setOpenB(b)}>
+              <div key={b.id} className="gx-brow" role="button" tabIndex={0} onClick={() => (b.ev ? toast?.(`${b.ev} booking · open it in Events to mark Arrived or change it`) : setOpenB(b))}>
                 <span className={`gx-badge sm ${kind === 'PS' ? 'ps' : ''}`}>{kind === 'PS' ? 'PS5' : shop.systems.find((x) => x.id === b.system_id)?.name || 'PC'}</span>
                 <div className="gx-run-main">
-                  <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> · {b.players}</span> : ''}</div>
+                  <div className="gx-name">{b.customer_name}{b.players > 1 ? <span className="muted"> · {b.players}</span> : ''}{b.ev ? <span className="muted"> · {b.ev}</span> : ''}</div>
                   <div className="muted small">{timeLabel(b.starts_at)} – {timeLabel(new Date(b.starts_at).getTime() + b.minutes * 60_000)}{b.status === 'requested' ? <span className="gx-due"> · check payment</span> : ''}</div>
                 </div>
-                {b.status === 'arrived' ? <span className="pill gx-pill free">Arrived</span>
+                {b.ev ? <span className="pill gx-pill">{b.status === 'arrived' ? 'Arrived' : 'Event'}</span>
+                  : b.status === 'arrived' ? <span className="pill gx-pill free">Arrived</span>
                   : b.status === 'confirmed' && today ? <button type="button" className="btn small" onClick={(e) => { e.stopPropagation(); onArrived(b) }}>Arrived</button>
                   : <span className="pill gx-pill">{b.source === 'online' ? 'Online' : 'Counter'}</span>}
               </div>

@@ -10,7 +10,7 @@ const GROUP_NAMES = { 2: 'duo', 3: 'trio', 4: 'squad' }
 
 // Start one PC, or one or more PS5 controllers together (each controller = one customer, one timer, priced
 // per head). A booking's amount is split across its controllers as already paid online.
-export function StartSheet({ system: first, seats, freeOf, systems, booking, memberLock = null, eventBooking = null, dues, deposits = [], members = [], rates, settings, happy, householdId, onClose, onDone }) {
+export function StartSheet({ system: first, seats, freeOf, systems, booking, memberLock = null, eventBooking = null, next = null, dues, deposits = [], members = [], rates, settings, happy, householdId, onClose, onDone }) {
   // Owner: "booked PC2 but sat at PC4" — any free system of the same kind can be picked here.
   const [system, setSystem] = useState(first)
   const free = freeOf(system)
@@ -137,6 +137,9 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
       ))}
       {owes && <div className="alert error" style={{ margin: 0 }}>{owes.name} owes {rs(owes.total)} from before · collect it in Cash → Customer dues</div>}
       <div className="caps muted">Time</div>
+      {next && !booking && !eventBooking && Date.now() + mins * 60_000 > new Date(next.starts_at).getTime() && (
+        <div className="alert error" style={{ margin: 0 }}>{system.name} is booked at {timeLabel(next.starts_at)} ({next.customer_name}{next.ev ? ` · ${next.ev}` : ''}) — {durLabel(mins)} from now runs into it. Pick a shorter time.</div>
+      )}
       <Chips options={DURATIONS.map((m) => [m, durLabel(m)])} value={mins} onChange={setMins} />
       <div className="caps muted">F&amp;B before gaming</div>
       <Chips scroll options={FNB} value={fnbOther ? null : fnb} onChange={(v) => { setFnb(v); setFnbOther('') }} />

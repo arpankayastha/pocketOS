@@ -274,7 +274,7 @@ function Deposits({ shop, onAdd, onOpen, order }) {
       <div className="card-head"><h3>Deposits</h3><button className="btn small" onClick={onAdd}>+ Deposit</button></div>
       {rows.length === 0 ? <div className="muted small">No deposits with money left. A deposit stays until it's used, even into next month.</div> : rows.map((r) => (
         <div key={r.key} className="line gx-tap" role="button" tabIndex={0} onClick={() => onOpen(r)}>
-          <div className="grow"><div className="gx-ellipsis">{r.name}</div><div className="muted small">{[r.phone, lastAdd(r.key) && `added ${whenAt(lastAdd(r.key).created_at)}`].filter(Boolean).join(' · ')}</div></div>
+          <div className="grow"><div className="gx-ellipsis">{r.name}</div><div className="muted small">{[r.phone, lastAdd(r.key) && `added ${whenAt(lastAdd(r.key).created_at)}`, (lastAdd(r.key)?.note || '').startsWith('Advance for booking') && 'from a + Book advance'].filter(Boolean).join(' · ')}</div></div>
           <b className="pos">{rs(r.balance)}</b>
         </div>
       ))}
