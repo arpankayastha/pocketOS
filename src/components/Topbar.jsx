@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BrandMark, ChevronDownIcon, CheckIcon, PlusIcon, SettingsIcon } from '../lib/icons'
+import { BrandMark, ChevronDownIcon, CheckIcon, PlusIcon, SettingsIcon, BackIcon } from '../lib/icons'
 import { MODULES, HIDDEN_WILL } from '../lib/modules'
 import { householdColor } from '../lib/colors'
 
 // Shared header: brand, module switcher, then the module's own tabs (`children`, desktop
 // only; phones use the bottom nav) and actions (`right`).
-export default function Topbar({ module, setModule, onSecret, modules = MODULES, children, right }) {
+// `compact` (phones): no module switcher and no gear in the bar — those live under the bottom nav's More tab; `back` + `title`
+// (other modules) give a way home instead.
+export default function Topbar({ module, setModule, onSecret, modules = MODULES, compact, back, title, children, right }) {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4)
@@ -15,7 +17,9 @@ export default function Topbar({ module, setModule, onSecret, modules = MODULES,
   }, [])
 
   return (
-    <header className={`topbar ${scrolled ? 'scrolled' : ''}`}>
+    <header className={`topbar ${scrolled ? 'scrolled' : ''} ${compact ? 'compact' : ''} ${back ? 'has-back' : ''}`}>
+      {back && <button type="button" className="btn icon tb-back" aria-label="Back to Budget" onClick={back}><BackIcon /></button>}
+      {back && title && <span className="tb-title">{title}</span>}
       <div className="brand" {...useLongPress(onSecret)}><BrandMark size={28} /><span className="brand-text">eChopdo</span></div>
       <ModuleSwitch module={module} setModule={setModule} modules={modules} />
       {children}

@@ -233,7 +233,8 @@ for (const w of widths) {
   await step(page, w, 'household menu', async () => { await clickBy(page, '.hh-chip', ''); await page.waitForSelector('.hh-menu') })
   await page.evaluate(() => document.querySelector('.hh-backdrop')?.click())
   // settings, every card opened
-  await step(page, w, 'settings', async () => { await clickBy(page, '.settings-btn', '') })
+  await step(page, w, 'More', async () => { await clickBy(page, '.pill-bar button', 'More'); await page.waitForSelector('.more') })
+  await step(page, w, 'settings', async () => { await clickBy(page, '.more-tile', 'Settings') })
   // every Settings section, with all its cards opened
   for (const label of await page.$$eval('.settings .subnav button', (bs) => bs.map((b) => b.textContent.trim())).catch(() => [])) {
     await step(page, w, `settings · ${label} · all cards open`, async () => {
@@ -242,8 +243,8 @@ for (const w of widths) {
     })
   }
   // other modules
-  await step(page, w, 'Vault', async () => { await clickBy(page, '.module-switch button', 'Vault') })
-  await step(page, w, 'Lists', async () => { await clickBy(page, '.module-switch button', 'Lists') })
+  await step(page, w, 'Vault', async () => { await clickBy(page, '.pill-bar button', 'More'); await clickBy(page, '.more-tile', 'Vault') })
+  await step(page, w, 'Lists', async () => { await clickBy(page, '.tb-back', ''); await page.waitForSelector('.pill-bar'); await clickBy(page, '.pill-bar button', 'More'); await page.waitForSelector('.more-tile'); await clickBy(page, '.more-tile', 'Lists') })
   await step(page, w, 'Lists · new', async () => { await page.click('.fab', { force: true }); await page.waitForSelector('.modal') })
   await closeTop(page)
   await step(page, w, 'swipe · Lists card', async () => { await swipeOpen(page, '.ls-card', -170) })

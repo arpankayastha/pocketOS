@@ -1371,3 +1371,54 @@ input:focus, select:focus { background: var(--card); }
 .hb-keys button.op { background: transparent; color: var(--accent); }
 .hb-keys button:active { background: var(--card-2); }
 .hb-cats button { border-radius: 16px; background: var(--white); }
+
+/* Top bar + navigation, Dawn (phones): the bar is just the brand and the household avatar; the module switcher and the
+   gear moved under the bottom nav's More tab; other modules get a round back button and their name. */
+.tb-back, .tb-title { display: none; }
+.pill-bar button { position: relative; }
+.pill-badge { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--white); }
+.more-title { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin: 4px 4px 14px; }
+.more-hh { padding: 16px; display: grid; gap: 12px; }
+.more-hh-head { display: flex; align-items: center; gap: 12px; }
+.more-hh-head .home-av { width: 44px; height: 44px; font-size: 17px; }
+.more-hh-head b { font-size: 17px; }
+.more-hh-list { display: grid; gap: 4px; }
+.more-hh-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 18px; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; min-height: 48px; }
+.more-hh-list button.on { background: var(--card-2); font-weight: 600; }
+.more-hh-list .home-av { width: 34px; height: 34px; }
+.more-hh-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.more-hh-actions .chip { display: inline-flex; align-items: center; gap: 6px; }
+.more-hh-actions svg { width: 16px; height: 16px; }
+.more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.more-tile { display: grid; gap: 4px; justify-items: start; align-content: start; padding: 16px; border: 0; border-radius: 26px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; box-shadow: var(--shadow-sm); }
+.more-tile:active { transform: scale(.98); }
+.more-tile b { font-size: 16px; margin-top: 8px; }
+.more-tile .small { font-size: 12.5px; }
+.more-ic { position: relative; width: 48px; height: 48px; border-radius: 50%; background: var(--white); display: grid; place-items: center; box-shadow: var(--shadow-sm); }
+.more-ic svg { width: 22px; height: 22px; }
+.more-dot { position: absolute; top: 9px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--white); }
+@media (max-width: 799px) {
+  .topbar.compact .module-switch, .topbar.compact .btn.hide-phone { display: none; }
+  .topbar.compact .hh-chip { padding: 3px; gap: 0; border-color: transparent; background: var(--white); box-shadow: var(--shadow-sm); border-radius: 50%; }
+  .topbar.compact .hh-chip .hh-name, .topbar.compact .hh-chip svg:last-child { display: none; }
+  .topbar.compact .hh-dot { width: 38px; height: 38px; border-radius: 50%; font-size: 15px; }
+  .topbar.has-back .brand { display: none; }
+  .topbar.has-back .tb-back { display: inline-grid; background: var(--white); border-color: transparent; box-shadow: var(--shadow-sm); border-radius: 50%; }
+  .topbar.has-back .tb-title { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .topbar-right { margin-left: auto; }
+}
+.more-hh-head .grow, .more-hh-list .grow { min-width: 0; }
+.more-hh-head b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-hh-list button { min-width: 0; }
+.more-hh-list .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-hh { grid-template-columns: minmax(0, 1fr); }
+/* Five tabs (Home, Month, Loans, Hisab, More) beside the + button: every icon keeps a 42 px target; on the narrowest phones the
+   active tab shows its highlight only, no label. */
+@media (max-width: 799px) {
+  .pill-nav.many .pill-bar button { min-width: 42px; padding: 0 5px; }
+  .pill-nav.many .pill-bar button.active { padding: 0 12px 0 10px; }
+}
+@media (max-width: 380px) {
+  .pill-nav.many .pill-bar button.active { padding: 0 5px; gap: 0; }
+  .pill-nav.many .pill-bar button.active .pill-label { max-width: 0; opacity: 0; }
+}

@@ -264,3 +264,20 @@ export function CalendarIcon() {
     </svg>
   )
 }
+
+export function MoreIcon() {
+  return (
+    <svg {...base}>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="2" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="2" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="2" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2" />
+    </svg>
+  )
+}
+
+export function BackIcon() {
+  return (
+    <svg {...base}>
+      <path d="M15 5l-7 7 7 7" />
+    </svg>
+  )
+}

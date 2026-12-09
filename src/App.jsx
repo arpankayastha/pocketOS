@@ -19,11 +19,12 @@ import { useSwipe } from './lib/useSwipe'
 import { demoIsStale, demoOwnerEmail, isDemo, leaveDemo } from './lib/demo'
 import Topbar, { HouseholdMenu } from './components/Topbar'
 import PillNav from './components/PillNav'
-import { MODULES, memberModules } from './lib/modules'
+import { MODULES, HIDDEN_WILL, memberModules } from './lib/modules'
 import { useDialog } from './lib/dialog'
 import { useBackAction, useBackButton } from './lib/backNav'
 import { DashboardSkeleton, ListSkeleton } from './components/Skeleton'
-import { BrandMark, HomeIcon, LoansIcon, BookIcon, PlanIcon, SettingsIcon, PlusIcon, KeyIcon, ShieldIcon, LockIcon, UmbrellaIcon } from './lib/icons'
+import { BrandMark, HomeIcon, LoansIcon, BookIcon, PlanIcon, SettingsIcon, PlusIcon, KeyIcon, ShieldIcon, LockIcon, UmbrellaIcon, MoreIcon } from './lib/icons'
+import More from './components/More'
 
 // Tabs and modules load on demand (code-split), so the first screen only downloads the shell.
 // The Home tab and the chart chunk are preloaded as soon as the app starts (see preloadBudget).
@@ -58,8 +59,9 @@ const BUDGET_GROUPS = [
   { id: 'month', label: 'Month', icon: PlanIcon, subs: [['plan', 'Plan'], ['transactions', 'Entries']] },
   { id: 'loans', label: 'Loans', icon: LoansIcon, subs: [['loans', 'Loans'], ['dues', 'Dues'], ['deals', 'Deals']] },
   { id: 'hisab', label: 'Hisab', icon: BookIcon, subs: [['hisab', 'Hisab']] },
+  { id: 'more', label: 'More', icon: MoreIcon, subs: [['more', 'More']] }, // phones: other modules, households and Settings (⚙ on desktop)
 ]
-const groupOf = (route) => BUDGET_GROUPS.find((g) => g.subs.some(([id]) => id === route))?.id || null
+const groupOf = (route) => (route === 'settings' ? 'more' : BUDGET_GROUPS.find((g) => g.subs.some(([id]) => id === route))?.id || null)
 
 const VAULT_TABS = [
   { id: 'items', label: 'Passwords', icon: KeyIcon },
@@ -157,7 +159,8 @@ function Shell({ session }) {
   if (vault.status === 'locked') return <UnlockScreen vault={vault} onRecovered={() => { setMustResetPassword(true); setModule('vault') }} />
   if (vault.status === 'setup' && appLock.locked) return <AppLockScreen appLock={appLock} vault={vault} />
 
-  const topbar = { module, setModule, onSecret: openWill }
+  const moduleLabel = (MODULES.find((m) => m.id === module) || HIDDEN_WILL).label
+  const topbar = { module, setModule, onSecret: openWill, compact: true, back: module === 'budget' ? undefined : () => setModule('budget'), title: moduleLabel }
   return (
     // Any tap or key press counts as activity for the vault's idle auto-lock, in every module.
     <div className="shell" onPointerDownCapture={vault.touch} onKeyDownCapture={vault.touch}>
@@ -211,7 +214,7 @@ function MemberShell({ session }) {
     }
     if (appLock.locked) return <MemberLockScreen appLock={appLock} session={session} />
   }
-  const topbar = { module, setModule, modules: memberModules(vaultOn) }
+  const topbar = { module, setModule, modules: memberModules(vaultOn), compact: true, back: module === 'budget' ? undefined : () => setModule('budget'), title: memberModules(vaultOn).find((m) => m.id === module)?.label }
   return (
     <div className="shell" onPointerDownCapture={vault.touch} onKeyDownCapture={vault.touch}>
       {module === 'vault' && vaultOn ? <VaultModule topbar={topbar} vault={vault} member />
@@ -278,7 +281,7 @@ function BudgetModule({ topbar, email, fullName = '', member, appLock, vault, st
   const group = groupOf(tab)
   const lastScreen = useRef({})
   useEffect(() => { if (group) lastScreen.current[group] = tab }, [group, tab])
-  const openGroup = (id) => setTab(lastScreen.current[id] || BUDGET_GROUPS.find((g) => g.id === id).subs[0][0])
+  const openGroup = (id) => setTab(id === 'more' ? 'more' : lastScreen.current[id] || BUDGET_GROUPS.find((g) => g.id === id).subs[0][0])
   const subs = BUDGET_GROUPS.find((g) => g.id === group)?.subs || []
   // Swipe left / right to move between the segments of a tab (Loans | Dues | Deals, Plan | Entries). Loans swipes anywhere
   // on the page; Month swipes on the segment bar only, because Plan and Entries use page swipes to change month.
@@ -302,18 +305,18 @@ function BudgetModule({ topbar, email, fullName = '', member, appLock, vault, st
 
   return (
     <div className="app">
-      <Topbar {...topbar} right={data.households.length > 0 && (<>
+      <Topbar {...topbar} compact={!hisabOnly} right={data.households.length > 0 && (<>
         <HouseholdMenu member={member} households={data.households} activeId={data.activeHouseholdId} onSelect={data.setActiveHouseholdId}
           onCreate={async () => {
             const name = await dialog.prompt({ title: 'New household', label: 'Name', placeholder: "e.g. Parents' Home", confirmLabel: 'Create' })
             if (name) data.createHousehold(name)
           }}
           onManage={() => setTab('settings')} />
-        <button className={`btn icon settings-btn ${tab === 'settings' ? 'on' : ''}`} aria-label="Settings" title="Settings"
+        <button className={`btn icon settings-btn ${hisabOnly ? '' : 'hide-phone'} ${tab === 'settings' ? 'on' : ''}`} aria-label="Settings" title="Settings"
           onClick={() => setTab(tab === 'settings' ? home : 'settings')}><SettingsIcon />{waiting > 0 && <span className="badge-dot" aria-label={`${waiting} waiting for approval`} />}</button>
       </>)}>
         <nav className="tabs">
-          {tabs.length > 1 && tabs.map((t) => (
+          {tabs.length > 1 && tabs.filter((t) => t.id !== 'more').map((t) => (
             <button key={t.id} className={`tab ${group === t.id ? 'active' : ''}`} onClick={() => openGroup(t.id)}>
               <t.icon /> {t.label}
             </button>
@@ -342,13 +345,19 @@ function BudgetModule({ topbar, email, fullName = '', member, appLock, vault, st
             {tab === 'hisab' && <Hisab key={`${data.activeHouseholdId}:${dataVersion}`} activeHouseholdId={data.activeHouseholdId} accounts={data.accounts} addSignal={hisabAdd} />}
             {tab === 'dues' && <Dues {...data} onChanged={() => { setDataVersion((v) => v + 1); data.refresh() }} />}
             {(tab === 'loans' || tab === 'deals') && <Loans key={data.activeHouseholdId} activeHouseholdId={data.activeHouseholdId} households={data.households} member={member} view={tab} />}
+            {tab === 'more' && (
+              <More households={data.households} activeId={data.activeHouseholdId} onSwitch={data.setActiveHouseholdId} member={member} waiting={waiting}
+                onCreate={async () => { const name = await dialog.prompt({ title: 'New household', label: 'Name', placeholder: "e.g. Parents' Home", confirmLabel: 'Create' }); if (name) data.createHousehold(name) }}
+                onManage={() => setTab('settings')} openSettings={() => setTab('settings')}
+                modules={topbar.modules || MODULES} openModule={topbar.setModule} />
+            )}
             {tab === 'settings' && <Settings {...data} email={email} fullName={fullName} demo={demo} member={member} appLock={appLock} vault={vault} />}
           </Suspense>
           </ErrorBoundary>
         )}
       </main>
 
-      {tabs.length > 1 && <PillNav tabs={tabs} tab={group} setTab={openGroup} withFab />}
+      {tabs.length > 1 && <PillNav tabs={tabs.map((t) => (t.id === 'more' && waiting > 0 ? { ...t, badge: true } : t))} tab={group} setTab={openGroup} withFab />}
 
       {fabOpen && <div className="fab-backdrop" onClick={() => setFabOpen(false)} />}
       <div className="fab-wrap">
