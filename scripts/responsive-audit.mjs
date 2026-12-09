@@ -69,6 +69,7 @@ const dataFor = (status) => ({
 
 async function newContext(browser, w, { signedIn = true, status = 'approved' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: heightOf(w) }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block' })
+  if (process.env.AUDIT_THEME) await ctx.addInitScript((t) => { try { localStorage.setItem('pocketos.theme', t) } catch { /* ignore */ } }, process.env.AUDIT_THEME) // 'dark' | 'light' | 'system'
   if (process.env.AUDIT_THEME_CSS) await ctx.addInitScript((css) => { document.addEventListener('DOMContentLoaded', () => { const el = document.createElement('style'); el.textContent = css; document.head.appendChild(el) }) }, fs.readFileSync(process.env.AUDIT_THEME_CSS, 'utf8'))
   if (signedIn) await ctx.addInitScript((s) => { try { localStorage.setItem('sb-fake-auth-token', JSON.stringify(s)) } catch { /* ignore */ } }, session)
   const data = dataFor(status)

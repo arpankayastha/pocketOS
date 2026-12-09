@@ -5,11 +5,11 @@
 export function BrandMark({ size = 24 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" className="brand-mark">
-      <rect width="512" height="512" rx="112" fill="#5d6dc4" />
+      <rect width="512" height="512" rx="112" fill="#e8694a" />
       <path d="M88 172c58-30 118-30 168 6v226c-50-34-110-34-168-6z" fill="#ffffff" />
-      <path d="M424 172c-58-30-118-30-168 6v226c50-34 110-34 168-6z" fill="#dfe3f7" />
-      <path d="M122 238h96M122 272h96M122 306h62" fill="none" stroke="#5d6dc4" strokeWidth="12" strokeLinecap="round" opacity=".45" />
-      <path d="M296 236h82M296 266h82M306 236c46 0 46 60 0 60h-6l62 66" fill="none" stroke="#4b5bb8" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M424 172c-58-30-118-30-168 6v226c50-34 110-34 168-6z" fill="#fde5db" />
+      <path d="M122 238h96M122 272h96M122 306h62" fill="none" stroke="#e8694a" strokeWidth="12" strokeLinecap="round" opacity=".45" />
+      <path d="M296 236h82M296 266h82M306 236c46 0 46 60 0 60h-6l62 66" fill="none" stroke="#c9502f" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -253,6 +253,14 @@ export function SearchIcon() {
   return (
     <svg {...base}>
       <circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" />
+    </svg>
+  )
+}
+
+export function CalendarIcon() {
+  return (
+    <svg {...base}>
+      <rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" />
     </svg>
   )
 }

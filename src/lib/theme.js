@@ -1,12 +1,12 @@
-// Appearance: 'dark' (default), 'light', or 'system' (follows the phone). The choice is per device
+// Appearance: 'light' (default, Dawn), 'dark' (Dusk), or 'system' (follows the phone). The choice is per device
 // (localStorage) and applied as <html data-theme="dark|light">; index.html applies it before first paint
 // with the same rules, so keep the two in sync.
 const KEY = 'pocketos.theme'
-const BG = { dark: '#1e2330', light: '#f3f4f6' }
+const BG = { dark: '#161211', light: '#f2f0ef' }
 const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: light)') : null
 
 export function themePref() {
-  try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'system' ? v : 'dark' } catch { return 'dark' }
+  try { const v = localStorage.getItem(KEY); return v === 'dark' || v === 'system' ? v : 'light' } catch { return 'light' }
 }
 
 const resolve = (pref) => (pref === 'system' ? (media?.matches ? 'light' : 'dark') : pref)

@@ -8,7 +8,7 @@ import { householdColor } from '../lib/colors'
 import { homeCardsOff } from '../lib/homeCards'
 import { dealProgress, greeting, greetingEmoji, greetName, keptInfo, loanJourney, mood, nextBill, pace, peopleSummary, spendByHousehold, togoText, weekItems } from '../lib/homeLogic'
 import { MASK, useHideAmounts } from '../lib/hideAmounts'
-import { EyeIcon } from '../lib/icons'
+import { EyeIcon, BookIcon, PlanIcon, ListIcon, LoansIcon, UsersIcon, WalletIcon, CalendarIcon } from '../lib/icons'
 import { DashboardSkeleton } from './Skeleton'
 
 // The old Home (month picker, left to spend, Coming up, where the money went) lives on, folded away under
@@ -73,23 +73,27 @@ export default function Home({ categories, accounts, activeHouseholdId, househol
   const catName = (id) => categories.find((c) => c.id === id)?.name
   const accName = (id) => accounts.find((a) => a.id === id)?.name?.trim()
 
+  const weekDays = []
+  for (const r of week.slice(0, 6)) { const g = weekDays.find(([dt]) => dt === r.date); if (g) g[1].push(r); else weekDays.push([r.date, [r]]) }
+
   return (
     <section className="home fade-in">
       <div className="home-hello">
-        <div>
-          <div className="home-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <h1 className="home-title">{greeting(new Date())}{hello ? `, ${hello}` : ''} {greetingEmoji(new Date())}</h1>
-        </div>
-        <button type="button" className={`home-eye ${hide ? 'on' : ''}`} onClick={toggleHide} aria-pressed={hide} aria-label={hide ? 'Show amounts' : 'Hide amounts'} title={hide ? 'Show amounts' : 'Hide amounts'}><EyeIcon off={hide} /></button>
+        <div className="home-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+        <h1 className="home-title">{greeting(new Date())}{hello ? <>, <b>{hello}</b></> : ''} {greetingEmoji(new Date())}</h1>
       </div>
 
       {month && feel && pc && (
         <div className="home-hero">
-          <div className="home-line">Still yours to spend this month</div>
           <div className="home-numrow">
-            <div className="home-num">{R(Math.max(month.left, 0))}</div>
+            <span className="home-line">Still yours to spend this month</span>
             <span className="home-togo">{togoText(pc.daysLeft)}</span>
           </div>
+          <div className="home-amtrow">
+            <div className="home-num">{R(Math.max(month.left, 0))}</div>
+            <button type="button" className={`home-eye ${hide ? 'on' : ''}`} onClick={toggleHide} aria-pressed={hide} aria-label={hide ? 'Show amounts' : 'Hide amounts'} title={hide ? 'Show amounts' : 'Hide amounts'}><EyeIcon off={hide} /></button>
+          </div>
+          <div className="home-mood">{feel.emoji} {feel.text.split(' · ')[0]}{month.left > 0 && pc.daysLeft > 0 ? ` · about ${R(pc.perDay)} a day` : ''}</div>
           {pc.moneyShare !== null && (
             <>
               <div className="home-track marked" role="img" aria-label={`${Math.round(pc.moneyShare * 100)} percent of the month's money is left, with ${Math.round(pc.monthShare * 100)} percent of the month left`}>
@@ -99,26 +103,28 @@ export default function Home({ categories, accounts, activeHouseholdId, househol
               <div className="home-split"><span>{Math.round(pc.moneyShare * 100)}% of the money left</span><span>{Math.round(pc.monthShare * 100)}% of the month left</span></div>
             </>
           )}
-          <div className="home-mood">{feel.emoji} {feel.text.split(' · ')[0]}{month.left > 0 && pc.daysLeft > 0 ? ` · about ${R(pc.perDay)} a day` : ''}</div>
-        </div>
-      )}
-
-      {month && pc && month.left > 0 && (
-        <div className={`home-two ${bill ? '' : 'one'}`}>
-          <div className="home-card">
-            <div className="home-smrow"><div className="home-sm">Left today</div><span className="home-ic sm t-accent">☀️</span></div>
-            <div className="home-mid">{R(pc.leftToday)}</div>
-            <div className="home-sub">{month.todaySpent > 0 ? `${R(month.todaySpent)} spent so far` : 'A fresh day'}</div>
-          </div>
-          {bill && (
-            <div className="home-card">
-              <div className="home-smrow"><div className="home-sm">Next bill</div><span className="home-ic sm t-warn">🗓️</span></div>
-              <div className="home-mid2">{bill.auto_loan ? '🏠 ' : bill.auto_card ? '💳 ' : ''}{bill.name}</div>
-              <div className="home-sub">{R(bill.amount)} · {bill.days === 0 ? 'today' : bill.days === 1 ? 'tomorrow' : `in ${bill.days} days`}</div>
+          {(month.left > 0 || bill) && (
+            <div className="home-pills">
+              {month.left > 0 && (
+                <button type="button" className="home-pillchip" onClick={() => go('plan')}>
+                  <WalletIcon /><span><b>{R(pc.leftToday)}</b><small>{month.todaySpent > 0 ? `left today · ${R(month.todaySpent)} spent` : 'left today'}</small></span>
+                </button>
+              )}
+              {bill && (
+                <button type="button" className="home-pillchip" onClick={() => go('plan')}>
+                  <CalendarIcon /><span><b>{bill.auto_loan ? '🏠 ' : bill.auto_card ? '💳 ' : ''}{bill.name}</b><small>{R(bill.amount)} · {bill.days === 0 ? 'today' : bill.days === 1 ? 'tomorrow' : `in ${bill.days} days`}</small></span>
+                </button>
+              )}
             </div>
           )}
         </div>
       )}
+
+      <div className="home-menu">
+        {[['hisab', 'Hisab', BookIcon], ['plan', 'Plan', PlanIcon], ['transactions', 'Entries', ListIcon], ['loans', 'Loans', LoansIcon], ['dues', 'Dues', UsersIcon]].map(([id, label, Icon]) => (
+          <button key={id} type="button" onClick={() => go(id)}><span className="home-mic"><Icon /></span>{label}</button>
+        ))}
+      </div>
 
       {kept && (
         <div className="home-card home-kept">
@@ -135,23 +141,31 @@ export default function Home({ categories, accounts, activeHouseholdId, househol
       )}
 
       {week.length > 0 && (
-        <div className="home-card">
-          <div className="home-hd"><span className="home-ic t-accent">📅</span><h3>This week</h3><span className="home-r">{week.length} {week.length === 1 ? 'thing' : 'things'} coming up</span></div>
-          <div className="home-list">
-            {week.slice(0, 5).map((r) => {
-              const d = new Date(`${r.date}T00:00:00`)
-              return (
-                <div key={r.id} className="home-it">
-                  <div className="home-dt"><small>{d.toLocaleDateString('en-IN', { weekday: 'short' })}</small><b>{d.getDate()}</b></div>
-                  <div className="home-g"><b>{r.auto_loan ? '🏠 ' : r.auto_card ? '💳 ' : ''}{r.name}</b>
-                    <span>{r.auto_loan ? 'from your loan' : r.auto_card ? 'card bill' : r.kind === 'income' ? 'expected' : catName(r.category_id) || accName(r.account_id) || 'planned'}</span></div>
-                  <div className={`home-a ${r.kind === 'income' ? 'pos' : ''}`}>{r.kind === 'income' ? '+' : ''}{R(r.amount)}</div>
-                </div>
-              )
-            })}
+        <>
+          <div className="home-sec">This week<span>{week.length} {week.length === 1 ? 'thing' : 'things'} coming up</span></div>
+          <div className="home-card">
+            <div className="home-list">
+              {weekDays.map(([date, rows]) => {
+                const d = new Date(`${date}T00:00:00`)
+                const dayTotal = rows.filter((r) => r.kind === 'expense').reduce((t, r) => t + r.amount, 0)
+                return (
+                  <div key={date}>
+                    <div className="home-day"><span>{d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span><span>{dayTotal > 0 ? R(dayTotal) : ''}</span></div>
+                    {rows.map((r) => (
+                      <div key={r.id} className="home-it">
+                        <span className="home-ic">{r.auto_loan ? '🏠' : r.auto_card ? '💳' : r.kind === 'income' ? '💼' : '🗓️'}</span>
+                        <div className="home-g"><b>{r.name}</b>
+                          <span>{r.auto_loan ? 'from your loan' : r.auto_card ? 'card bill' : r.kind === 'income' ? 'expected' : catName(r.category_id) || accName(r.account_id) || 'planned'}</span></div>
+                        <div className={`home-a ${r.kind === 'income' ? 'pos' : ''}`}>{r.kind === 'income' ? '+' : ''}{R(r.amount)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+            {weekTotal > 0 && <div className="home-foot"><span>In total</span><b>{R(weekTotal)}</b></div>}
           </div>
-          {weekTotal > 0 && <div className="home-foot"><span>In total</span><b>{R(weekTotal)}</b></div>}
-        </div>
+        </>
       )}
 
       {dealCards.map(({ deal, p }) => (

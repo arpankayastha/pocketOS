@@ -1,32 +1,37 @@
 :root {
-  /* Theme "Slate": quiet neutral greys + one soft indigo accent (replaced Cyber Blue, Oct 2026 — the user
-     found it too vibrant). Dark is the default; light via ⚙ Settings → Appearance (html[data-theme]), or
-     "System" which follows the phone. Keep the two token sets below in sync. */
-  --bg: #1e2330; --card: #262c3a; --card-2: #2f3646; --text: #e7eaf0; --muted: #a1a9b9; --line: #3a4254;
-  --accent: #9aa7e6; --accent-bg: #8190d8; --on-accent: #151827; --accent-2: #343c5c;
-  --pos: #7cc29b; --neg: #e09393; --warn: #ddb36a; --transfer: #8cbde0;
+  /* Theme "Dawn" (Dec 2026, the user's call: a modern, less traditional feel, from the peach-glow fintech screenshots).
+     Warm off-white canvas, big soft cards, round buttons, a peach glow on the hero, an ink-dark primary (buttons, + and
+     the selected pill) and coral as the highlight. This is the dark "Dusk" set (cocoa and clay); light is below. Dark is
+     still available in Settings → Appearance. Keep the two token sets in sync. */
+  --bg: #161211; --card: #211b19; --card-2: #2a2321; --white: #2f2724; --text: #f4ece8; --muted: #9b8f8a; --line: #332b28;
+  --accent: #ff9b7d; --accent-bg: #f4ece8; --on-accent: #1d1a19; --accent-2: #3b2620;
+  --pos: #8fd18a; --neg: #f08a85; --warn: #e6bd6a; --transfer: #8cbde0;
+  --hero-1: #8a4a38; --hero-2: #5a2f25; --hero-text: #fff1ea; --chip: rgb(255 255 255 / .13);
+  --fab: #f4ece8; --on-fab: #1d1a19;
   --accent-grad: linear-gradient(var(--accent-bg), var(--accent-bg));
-  --focus-ring: #b0bbee;
+  --focus-ring: #ffb9a3;
   --glow: 0 0 0 transparent;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / .2);
-  --shadow-md: 0 4px 16px rgb(0 0 0 / .22), 0 1px 2px rgb(0 0 0 / .15);
-  --shadow-lg: 0 16px 40px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .3);
-  --backdrop: rgb(10 12 20 / .45);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .25);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / .28), 0 1px 2px rgb(0 0 0 / .2);
+  --shadow-lg: 0 18px 44px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .3);
+  --backdrop: rgb(10 6 5 / .5);
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: dark;
-  font-family: 'IBM Plex Sans', ui-monospace, system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans', ui-monospace, system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 :root[data-theme="light"] {
-  --bg: #f3f4f6; --card: #ffffff; --card-2: #eceef2; --text: #1f2329; --muted: #6b7380; --line: #dde1e7;
-  --accent: #4b5bb8; --accent-bg: #4b5bb8; --on-accent: #ffffff; --accent-2: #e3e6f6;
-  --pos: #2c7a52; --neg: #b54848; --warn: #a8781a; --transfer: #2e6f9a;
-  --focus-ring: #4b5bb8;
-  --shadow-sm: 0 1px 2px rgb(20 24 40 / .06);
-  --shadow-md: 0 4px 16px rgb(20 24 40 / .08), 0 1px 2px rgb(20 24 40 / .05);
-  --shadow-lg: 0 16px 40px rgb(20 24 40 / .14), 0 2px 8px rgb(20 24 40 / .06);
-  --backdrop: rgb(20 24 40 / .35);
+  --bg: #f2f0ef; --card: #fbfaf9; --card-2: #f1edeb; --white: #ffffff; --text: #1d1a19; --muted: #7d7773; --line: #ebe7e4;
+  --accent: #c9502f; --accent-bg: #1d1a19; --on-accent: #ffffff; --accent-2: #fbe3da;
+  --pos: #3f8a3a; --neg: #c94743; --warn: #a9701a; --transfer: #2f7aa8;
+  --hero-1: #fad5c7; --hero-2: #f6a98f; --hero-text: #2a1712; --chip: rgb(255 255 255 / .6);
+  --fab: #1d1a19; --on-fab: #ffffff;
+  --focus-ring: #c9502f;
+  --shadow-sm: 0 1px 2px rgb(60 40 30 / .06);
+  --shadow-md: 0 6px 20px rgb(60 40 30 / .08), 0 1px 2px rgb(60 40 30 / .05);
+  --shadow-lg: 0 18px 44px rgb(60 40 30 / .16), 0 2px 8px rgb(60 40 30 / .08);
+  --backdrop: rgb(40 28 24 / .35);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -1244,3 +1249,84 @@ button.hb-more { width: 100%; border: none; background: none; color: inherit; fo
   .plan-trash { display: none; }
   .txn { gap: 10px; padding: 12px; }
 }
+
+/* ========================= Dawn (Dec 2026) =========================
+   One layer over the whole app: bigger soft cards, round buttons and avatars, pill chips and segments, an ink-dark
+   primary, a peach-glow hero, a floating white nav pill with a dark +. Tokens live at the top of this file. */
+body { font-family: 'Plus Jakarta Sans', 'IBM Plex Sans', system-ui, sans-serif; }
+.card { border-radius: 26px; border-color: var(--line); box-shadow: none; }
+:root[data-theme="light"] .card { border-color: transparent; }
+input, select { border-radius: 16px; background: var(--card-2); border-color: transparent; }
+input:focus, select:focus { background: var(--card); }
+.btn { border-radius: 99px; background: var(--card); border-color: var(--line); }
+.btn.primary { background: var(--accent-bg); color: var(--on-accent); border-radius: 99px; box-shadow: none; }
+.btn.icon { border-radius: 50%; }
+.btn.small { border-radius: 99px; }
+.chip { border-radius: 99px; }
+.pill { border-radius: 99px; }
+.subnav { border-radius: 99px; background: var(--card-2); border-color: transparent; padding: 4px; }
+.subnav button { border-radius: 99px; }
+.subnav button.on { background: var(--accent-bg); color: var(--on-accent); }
+.module-switch { border-radius: 99px; }
+.hh-chip, .hh { border-radius: 99px; }
+.btn.icon.lock-btn, .btn.icon.settings-btn { background: var(--white); border-color: transparent; box-shadow: var(--shadow-sm); }
+.due-avatar, .home-av, .hh-dot, .hh-avatar { border-radius: 50%; }
+.ic-sq, .home-ic { border-radius: 50%; background: var(--white); color: var(--text); box-shadow: var(--shadow-sm); }
+.ic-sq.sm, .home-ic.sm { border-radius: 50%; }
+.sh-btn { border-radius: 50%; background: var(--white); border-color: transparent; box-shadow: var(--shadow-sm); }
+.modal { border-radius: 32px 32px 0 0; }
+@media (min-width: 800px) { .modal { border-radius: 28px; } }
+.fab { background: var(--fab); color: var(--on-fab); box-shadow: 0 10px 26px rgb(0 0 0 / .28); }
+.fab-wrap .fab { width: 64px; height: 64px; }
+@media (max-width: 799px) {
+  .pill-nav.with-fab { right: calc(12px + 64px + 10px + var(--safe-r)); }
+  .fab-wrap .fab { width: 64px; height: 64px; }
+  .toast { bottom: calc(96px + var(--safe-b)); }
+  .pill-bar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; box-shadow: 0 10px 30px rgb(60 40 30 / .18); }
+  :root:not([data-theme="light"]) .pill-bar { box-shadow: 0 10px 30px rgb(0 0 0 / .5); }
+  .pill-bar button { height: 50px; }
+  .pill-bar button.active { background: var(--bg); color: var(--text); }
+  .pill-bar button.active svg { color: var(--text); }
+}
+
+/* Home, Dawn: greeting, peach-glow hero, round menu, grouped list. */
+.home-hello { padding: 4px 4px 0; }
+.home-title { font-size: 27px; font-weight: 500; color: var(--muted); letter-spacing: -.01em; }
+.home-title b { color: var(--text); font-weight: 700; }
+.home-hero { background: radial-gradient(120% 140% at 85% 0%, var(--hero-1), var(--hero-2)); color: var(--hero-text); border: 0; border-radius: 30px; padding: 20px; position: relative; overflow: hidden; gap: 6px; }
+.home-hero::before, .home-hero::after { content: ""; position: absolute; border: 1.5px solid rgb(255 255 255 / .35); border-radius: 50%; pointer-events: none; }
+.home-hero::before { width: 260px; height: 260px; right: -90px; top: -70px; }
+.home-hero::after { width: 380px; height: 380px; right: -150px; top: -130px; }
+.home-hero > * { position: relative; }
+.home-hero .home-line, .home-hero .home-togo, .home-hero .home-split { color: var(--hero-text); opacity: .8; }
+.home-hero .home-num { font-family: inherit; font-size: 42px; font-weight: 700; letter-spacing: -.03em; }
+.home-hero .home-track { background: rgb(255 255 255 / .45); }
+:root:not([data-theme="light"]) .home-hero .home-track { background: rgb(255 255 255 / .2); }
+.home-hero .home-track i { background: var(--hero-text); opacity: .85; }
+.home-hero .home-track.marked s { background: var(--hero-text); }
+.home-hero .home-mood { color: var(--hero-text); }
+.home-amtrow { display: flex; align-items: center; gap: 12px; }
+.home-amtrow .home-num { min-width: 0; }
+.home-hero .home-eye { background: var(--chip); border: 0; color: var(--hero-text); width: 38px; height: 38px; flex: none; }
+.home-hero .home-eye.on { color: var(--hero-text); }
+.home-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.home-pillchip { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 22px; background: var(--chip); color: var(--hero-text); border: 0; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.home-pillchip b { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.home-pillchip small { display: block; font-size: 11.5px; opacity: .75; }
+.home-pillchip svg { width: 18px; height: 18px; flex: none; }
+.home-menu { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.home-menu button { display: grid; justify-items: center; gap: 7px; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; padding: 4px 0; min-width: 0; }
+.home-menu .home-mic { width: 56px; height: 56px; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); display: grid; place-items: center; color: var(--text); }
+.home-menu .home-mic svg { width: 24px; height: 24px; }
+.home-menu button:active .home-mic { transform: scale(.94); }
+.home-sec { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 4px 0; font-size: 17px; font-weight: 700; }
+.home-sec span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.home-day { display: flex; justify-content: space-between; padding: 8px 2px 4px; font-size: 13.5px; font-weight: 700; }
+.home-day span:last-child { color: var(--muted); font-weight: 500; }
+.home-card { border-radius: 26px; border-color: var(--line); }
+:root[data-theme="light"] .home-card { border-color: transparent; }
+.home-pair div { border-radius: 18px; }
+.home-kept { background: color-mix(in srgb, var(--pos) 9%, var(--card)); border-color: transparent; }
+.home-more { border-radius: 99px; }
+.home-keptnum, .home-mid, .home-big, .home-a, .home-v { font-family: inherit; font-weight: 700; }
+.home-hello { display: block; }
