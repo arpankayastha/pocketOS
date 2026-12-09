@@ -229,3 +229,12 @@ console.log('money rules: all good')
   r = memberGiveBack({ ...s, membership_id: null }, t0 + 60 * M); if (r.back !== 0) throw new Error('not a member')
   console.log('member give-back: all good')
 }
+
+{
+  const { dayTotals, advanceModeLabel } = await import('./money.js')
+  const day = new Date('2026-12-09T00:00:00')
+  const t = dayTotals({ sessions: [], cash: [], advances: [{ advance_paid: 300, advance_mode: 'split', advance_cash: 100 }, { advance_paid: 200, advance_mode: 'online' }, { advance_paid: 50, advance_mode: 'cash' }] }, day)
+  if (t.cash !== 150 || t.online !== 400) throw new Error(`split advance: cash ${t.cash} online ${t.online}`)
+  if (advanceModeLabel({ advance_paid: 300, advance_mode: 'split', advance_cash: 100 }) !== '₹100 cash + ₹200 online') throw new Error('split label')
+  console.log('event cash + online: all good')
+}

@@ -47,7 +47,7 @@ export function useShop(householdId) {
       supabase.from('shop_sessions').select('*').eq('household_id', householdId).gte('started_at', from).neq('status', 'cancelled').order('started_at', { ascending: false }),
       supabase.from('shop_sessions').select('*').eq('household_id', householdId).eq('status', 'running').lt('started_at', from),
       supabase.from('shop_cash').select('*').eq('household_id', householdId).gte('at', from).order('at', { ascending: false }),
-      supabase.from('shop_event_bookings').select('id, customer_name, advance_paid, advance_mode, created_at, status, payment_ok, entered_by').eq('household_id', householdId).gte('created_at', from).gt('advance_paid', 0),
+      supabase.from('shop_event_bookings').select('id, customer_name, advance_paid, advance_mode, advance_cash, created_at, status, payment_ok, entered_by').eq('household_id', householdId).gte('created_at', from).gt('advance_paid', 0),
       supabase.from('shop_shifts').select('*').eq('household_id', householdId).is('clock_out', null),
       // Deposits carry over from month to month until used (owner, 13 Oct: "many customers can't use it in time").
       supabase.from('shop_deposits').select('*').eq('household_id', householdId).order('created_at', { ascending: false }).limit(2000),
@@ -116,7 +116,7 @@ export function useDay(householdId, day, version = 0) {
     Promise.all([
       supabase.from('shop_sessions').select('*').eq('household_id', householdId).gte('started_at', from).lt('started_at', to).neq('status', 'cancelled').order('started_at', { ascending: false }),
       supabase.from('shop_cash').select('*').eq('household_id', householdId).gte('at', from).lt('at', to).order('at', { ascending: false }),
-      supabase.from('shop_event_bookings').select('id, customer_name, advance_paid, advance_mode, created_at, status, payment_ok, entered_by').eq('household_id', householdId).gte('created_at', from).lt('created_at', to).gt('advance_paid', 0),
+      supabase.from('shop_event_bookings').select('id, customer_name, advance_paid, advance_mode, advance_cash, created_at, status, payment_ok, entered_by').eq('household_id', householdId).gte('created_at', from).lt('created_at', to).gt('advance_paid', 0),
       supabase.from('shop_deposits').select('*').eq('household_id', householdId).gte('created_at', from).lt('created_at', to),
       supabase.from('shop_dues_paid').select('*').eq('household_id', householdId).gte('created_at', from).lt('created_at', to),
       supabase.from('shop_memberships').select('*').eq('household_id', householdId).eq('status', 'active').gte('created_at', from).lt('created_at', to),

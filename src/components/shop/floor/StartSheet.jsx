@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../../../lib/supabase'
-import { balanceFor, customerKey, eventHoursPrice, duesByCustomer, hoursLabel2, memberCover, memberFor, DURATIONS, durLabel, inr, priceFor, rs, shareOut, startPayments, timeLabel } from '../../../lib/shop'
+import { advanceModeLabel, balanceFor, customerKey, eventHoursPrice, duesByCustomer, hoursLabel2, memberCover, memberFor, DURATIONS, durLabel, inr, priceFor, rs, shareOut, startPayments, timeLabel } from '../../../lib/shop'
 import { Chips, Sheet, SumRow } from '../ui'
 import { UpiQrButton } from '../UpiQr'
 import CustomerFields from '../CustomerFields'
@@ -169,7 +169,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
       <div className="gx-box">
         {evb ? (<>
           <SumRow label={`${ev.name} · ${durLabel(mins)}${evFriend ? ` · with ${evb.friend_name || 'a friend'}` : count > 1 ? ` × ${count}` : ''}${evHappy && !evFriend ? ' · happy day' : ''}`} value={rs(evTotal)} />
-          {evAdv > 0 && <SumRow label={`Advance paid when booking (${evb.advance_mode || 'paid'})`} value={`−${rs(evAdv)}`} />}
+          {evAdv > 0 && <SumRow label={`Advance paid when booking (${advanceModeLabel(evb, rs) || 'paid'})`} value={`−${rs(evAdv)}`} />}
         </>) : <SumRow label={`Gaming · ${durLabel(mins)}${count > 1 ? (groupRows ? ` · ${GROUP_NAMES[count] || `${count} players`}` : ` × ${count}`) : ''}${happy ? ' · happy hours' : ''}`} value={rs(gaming)} />}
         {covered > 0 && <SumRow label={`From ${member.plan_name} membership`} value={hoursLabel2(covered)} />}
         {fnb > 0 && <SumRow label="F&B" value={rs(fnb)} />}

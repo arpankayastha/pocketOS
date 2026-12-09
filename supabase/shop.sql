@@ -2034,3 +2034,10 @@ begin
   return b.id;
 end $$;
 
+
+-- migration event_booking_cash_online (owner, 9 Dec: "GTA VI wale me cash + online option nahi hai"): an event booking paid
+-- part cash, part online at the counter = advance_mode 'split' with advance_cash = the cash part (the rest of advance_paid
+-- is online). dayTotals puts the cash part in the drawer and the rest online.
+alter table public.shop_event_bookings drop constraint shop_event_bookings_advance_mode_check;
+alter table public.shop_event_bookings add constraint shop_event_bookings_advance_mode_check check (advance_mode in ('cash', 'online', 'split'));
+alter table public.shop_event_bookings add column if not exists advance_cash numeric(10,2);

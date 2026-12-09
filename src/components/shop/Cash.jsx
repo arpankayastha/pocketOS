@@ -1,7 +1,7 @@
 import { dueReason } from '../../lib/money'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { sessionTotal, customerKey, dayLabel, dayStart, dayTotals, depositBalances, duesByCustomer, durLabel, inr, timeLabel, rs } from '../../lib/shop'
+import { advanceModeLabel, sessionTotal, customerKey, dayLabel, dayStart, dayTotals, depositBalances, duesByCustomer, durLabel, inr, timeLabel, rs } from '../../lib/shop'
 import { ActionGrid, ActionSheet, Chips, SessionBreakdown, Sheet, SheetActions, SumRow, inOut } from './ui'
 import { CashIcon, PlusIcon, XIcon } from '../../lib/icons'
 import { UpiQrButton } from './UpiQr'
@@ -73,7 +73,7 @@ export default function Cash({ shop, householdId, toast, admin }) {
       id: s.id, table: 'shop_sessions', at: s.ended_at || s.started_at, title: `${s.system_name} · ${s.customer_name} · ${durLabel(s.minutes)}`,
       sub: payLabel(s) + (bankSeen.has(s.id) ? ' · ✓ bank' : ''), time: inOut(s), session: s, amount: Number(s.paid_cash) + Number(s.paid_online), sign: 1, by: s.handled_by || s.entered_by,
     })),
-    ...shop.advances.map((b) => ({ id: b.id, at: b.created_at, title: `Event advance · ${b.customer_name}`, sub: b.advance_mode === 'online' ? 'Online' : 'Cash', amount: Number(b.advance_paid), sign: 1, by: b.entered_by })),
+    ...shop.advances.map((b) => ({ id: b.id, at: b.created_at, title: `Event advance · ${b.customer_name}`, sub: b.advance_mode === 'split' ? advanceModeLabel(b, rs) : b.advance_mode === 'online' ? 'Online' : 'Cash', amount: Number(b.advance_paid), sign: 1, by: b.entered_by })),
     ...(shop.memberships || []).map((m) => ({ id: m.id, table: 'shop_memberships', at: m.created_at, title: `Membership · ${m.name} · ${m.plan_name} ${m.kind === 'PS' ? 'PS5' : 'PC'}`, sub: m.pay_mode === 'cash' ? 'Cash' : 'Online', amount: Number(m.amount), sign: 1, by: m.handled_by || m.entered_by })),
     ...shop.cash.map((c) => ({ id: c.id, table: 'shop_cash', at: c.at, title: [c.category, c.note].filter(Boolean).join(' · ') || KINDS[c.kind], sub: KINDS[c.kind], amount: Number(c.amount), sign: c.kind === 'out' ? -1 : c.kind === 'in' ? 1 : 0, by: c.entered_by })),
     ...(shop.deposits || []).filter((d) => (d.kind === 'add' || d.kind === 'refund') && new Date(d.created_at) >= dayStart()).map((d) => ({ id: d.id, table: 'shop_deposits', at: d.created_at, title: `${d.kind === 'refund' ? 'Deposit returned' : 'Deposit'} · ${d.customer_name}`, sub: [d.mode === 'online' ? 'Online' : 'Cash', d.note].filter(Boolean).join(' · '), amount: Number(d.amount), sign: d.kind === 'refund' ? -1 : 1, by: d.entered_by })),

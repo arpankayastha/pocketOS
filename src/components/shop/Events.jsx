@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useDialog } from '../../lib/dialog'
-import { RANKS, durLabel, eventHoursPrice, eventImage, isHappyDay, timeLabel, rs } from '../../lib/shop'
+import { RANKS, advanceModeLabel, cashOnline, durLabel, eventHoursPrice, eventImage, isHappyDay, timeLabel, rs } from '../../lib/shop'
 import { ActionGrid, ActionSheet, Chips, Sheet, SheetActions, SumRow } from './ui'
 import { PhoneIcon, TrashIcon, XIcon } from '../../lib/icons'
 import { UpiQrButton } from './UpiQr'
 import { useSwipe } from '../../lib/useSwipe'
 import { uploadShopImage } from '../../lib/media'
 import CustomerFields from './CustomerFields'
+import { SplitPay } from './floor/common'
 import { downloadCsv } from '../admin/MonthPicker'
 
 // Events with bookable slots — GTA VI launch now, anything later. Everything about an event (dates,
@@ -221,7 +222,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
                   <span className="gx-badge sm ev">{timeLabel(b.slot_start).replace(/:00| /g, '')}</span>
                   <div className="gx-run-main">
                     <div className="gx-name">{b.customer_name}{friendTag(b)}</div>
-                    <div className="muted small">{durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} ${b.advance_mode}` : 'no advance'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : b.status === 'arrived' ? ' · arrived' : ''}</div>
+                    <div className="muted small">{durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} ${advanceModeLabel(b, rs)}` : 'no advance'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : b.status === 'arrived' ? ' · arrived' : ''}</div>
                   </div>
                   {!b.payment_ok ? <button className="btn small primary" onClick={(e) => { e.stopPropagation(); received(b) }}>Received</button>
                     : b.status !== 'arrived' ? <button className="btn small" onClick={(e) => { e.stopPropagation(); arrive(b) }}>Arrived</button>
@@ -240,7 +241,7 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
           <ActionSheet title={b.customer_name} sub={`${timeLabel(b.slot_start)} – ${timeLabel(new Date(b.slot_start).getTime() + (b.hours || 1) * ev.slot_minutes * 60_000)}${b.with_friend ? ` · with ${b.friend_name || 'a friend'}` : b.players > 1 ? ` · ${b.players} players` : ''}`} onClose={() => setSheet(null)}
             primary={b.status === 'cancelled' ? null : !b.payment_ok ? <button type="button" className="btn primary" onClick={() => received(b)}>Received</button> : b.status !== 'arrived' ? <button type="button" className="btn primary" onClick={() => arrive(b)}>Arrived</button> : null}>
             <div className="gx-details">
-              {[['Amount', rs(b.amount)], [Number(b.advance_paid) >= Number(b.amount) ? 'Paid in full' : 'Advance', Number(b.advance_paid) ? `${rs(b.advance_paid)} · ${b.advance_mode}` : 'none'], ['Payment', b.payment_ok ? 'checked' : 'to check'],
+              {[['Amount', rs(b.amount)], [Number(b.advance_paid) >= Number(b.amount) ? 'Paid in full' : 'Advance', Number(b.advance_paid) ? `${rs(b.advance_paid)} · ${advanceModeLabel(b, rs)}` : 'none'], ['Payment', b.payment_ok ? 'checked' : 'to check'],
                 ['UPI ref', b.upi_ref], ['Mobile', b.customer_phone], ['Booked', b.source === 'online' ? 'online' : `by ${b.entered_by || '—'}`], ['Checked by', b.handled_by], ['Status', b.status === 'cancelled' ? 'cancelled' : null],
                 ['Paid at the counter', (() => { const p = evSessions.filter((x) => x.event_booking_id === b.id && x.status !== 'cancelled').reduce((a, x) => a + sessionPaid(x), 0); return p ? rs(p) : null })()]]
                 .filter(([, v]) => v).map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
@@ -305,7 +306,7 @@ function EventSummary({ ev, admin, bookings, sessions, onOpen }) {
   const exportCsv = () => downloadCsv(`${ev.name} bookings`, [
     [(b) => new Date(b.slot_start).toLocaleDateString('en-IN'), 'Date'], [(b) => timeLabel(b.slot_start), 'Time'],
     ['customer_name', 'Name'], ['customer_phone', 'Mobile'], [(b) => b.players || 1, 'Players'], [(b) => b.hours || 1, 'Hours'],
-    [(b) => Number(b.amount) || 0, 'Amount'], [(b) => advOk(b), 'Paid when booking'], [(b) => b.advance_mode || '', 'Mode'],
+    [(b) => Number(b.amount) || 0, 'Amount'], [(b) => advOk(b), 'Paid when booking'], [(b) => advanceModeLabel(b), 'Mode'],
     [(b) => sessOf(b).reduce((x, s) => x + sessionPaid(s), 0), 'Paid at counter'], [(b) => sessOf(b).reduce((x, s) => x + Number(s.owed || 0), 0), 'Dues'],
     [statusOf, 'Status'], [(b) => (b.source === 'online' ? 'online' : b.entered_by || ''), 'Booked by'],
   ], rows)
@@ -374,15 +375,18 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
   // Owner, 14 Nov: some pay the whole amount when booking — "Advance ₹100" or "Full ₹300".
   const full = true // owner, 14 Nov: "advance wala option hata de — hum full payment hi le rahe" (counter takes the full amount)
   const paid = mode === 'none' ? 0 : full ? total : Math.min(Number(ev.advance) || 0, total)
+  const [cashPart, setCashPart] = useState('') // owner, 9 Dec: cash + online
+  const split = cashOnline(paid, cashPart)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   async function save() {
+    if (mode === 'split' && cashPart === '') { setError('Type the cash part — the rest is online.'); return }
     setBusy(true); setError(null)
     const { error } = await supabase.from('shop_event_bookings').insert({
       household_id: householdId, event_id: ev.id, slot_start: slot.toISOString(),
       customer_name: name.trim(), customer_phone: phone.trim() || null, players: ev.single_player ? 1 : players, hours, amount: total,
       with_friend: pair, friend_name: pair ? friendName.trim() || null : null,
-      advance_paid: paid, advance_mode: mode === 'none' ? null : mode,
+      advance_paid: paid, advance_mode: mode === 'none' ? null : mode, advance_cash: mode === 'split' ? split.cash : null,
     })
     setBusy(false)
     if (error) { setError(/full/i.test(error.message) ? 'Someone just took this slot.' : error.message); return }
@@ -408,7 +412,8 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
         <Chips options={Array.from({ length: ev.system_kind === 'PS' ? 3 : 1 }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={setPlayers} />
       </>)}
       <div className="caps muted">Full payment {rs(total)} · non-refundable once paid</div>
-      <Chips options={[['online', 'Online / scanner'], ['cash', 'Cash'], ['none', 'Not paid yet']]} value={mode} onChange={setMode} />
+      <Chips options={[['online', 'Online / scanner'], ['cash', 'Cash'], ['split', 'Cash + online'], ['none', 'Not paid yet']]} value={mode} onChange={setMode} />
+      {mode === 'split' && <SplitPay value={paid} cashPart={cashPart} setCashPart={setCashPart} settings={settings} note={`${ev.name} payment · ${name.trim() || 'customer'}`} />}
       {mode === 'online' && <UpiQrButton settings={settings} amount={paid} note={`${ev.name} ${full ? 'payment' : 'advance'} · ${name.trim() || 'customer'}`} />}
       <div className="gx-box">
         {pair ? <SumRow label={`With a friend · ${durLabel(hours * ev.slot_minutes)} × ${rs(ev.friend_price)}`} value={rs(total)} /> : (() => {

@@ -75,6 +75,10 @@ export const balanceFor = (deposits, name, phone) => {
 }
 export const minutesLeft = (s, now = Date.now()) => (sessionEnd(s, now).getTime() - now) / MIN
 
+// How an event booking was paid when booking, for labels: "cash", "online" or "₹100 cash + ₹200 online".
+export const advanceModeLabel = (b, rs = (n) => `₹${Math.round(n)}`) => b?.advance_mode === 'split'
+  ? `${rs(Number(b.advance_cash) || 0)} cash + ${rs((Number(b.advance_paid) || 0) - (Number(b.advance_cash) || 0))} online`
+  : b?.advance_mode || ''
 // One day's money from sessions, event advances, deposits paid in, dues paid back and the cash drawer (default: today).
 // A deposit is money in on the day it's paid; using it later on a session isn't counted again.
 export function dayTotals({ sessions, cash, advances, deposits = [], duesPaid = [], memberships = [] }, from = dayStart()) {
@@ -85,7 +89,12 @@ export function dayTotals({ sessions, cash, advances, deposits = [], duesPaid = 
     t.fnb += Number(s.fnb_before) + Number(s.fnb_while)
     if (s.status === 'closed') { t.sessions++; t.minutes += s.minutes }
   }
-  for (const b of advances) { if (b.advance_mode === 'online') t.online += Number(b.advance_paid); else t.cash += Number(b.advance_paid) }
+  for (const b of advances) {
+    const p = Number(b.advance_paid) || 0
+    // owner, 9 Dec: an event booking paid cash + online — advance_cash is the cash part, the rest is online
+    if (b.advance_mode === 'split') { const c = Math.min(p, Number(b.advance_cash) || 0); t.cash += c; t.online += p - c }
+    else if (b.advance_mode === 'online') t.online += p; else t.cash += p
+  }
   const to = addDays(from, 1)
   for (const d of deposits) {
     if ((d.kind !== 'add' && d.kind !== 'refund') || new Date(d.created_at) < from || new Date(d.created_at) >= to) continue
