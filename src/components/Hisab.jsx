@@ -271,18 +271,22 @@ function DayGroups({ entries, onOpen, onDelete }) {
     const last = days[days.length - 1]
     if (last?.date === e.occurred_on) last.rows.push(e); else days.push({ date: e.occurred_on, rows: [e] })
   }
-  return days.map((d) => {
-    const out = sum(d.rows, 'out'), inn = sum(d.rows, 'in')
-    return (
-      <div className="card hb-day" key={d.date}>
-        <div className="hb-day-head">
-          <b>{dayHead(d.date)}</b>
-          <span className="small">{out > 0 && <span className="neg">−{money(out)}</span>}{inn > 0 && <span className="pos"> +{money(inn)}</span>}</span>
-        </div>
-        {d.rows.map((e) => <EntryRow key={e.id} e={e} onOpen={onOpen} onDelete={onDelete} />)}
-      </div>
-    )
-  })
+  return (
+    <div className="card hb-days">
+      {days.map((d) => {
+        const out = sum(d.rows, 'out'), inn = sum(d.rows, 'in')
+        return (
+          <div className="hb-day" key={d.date}>
+            <div className="hb-day-head">
+              <b>{dayHead(d.date)}</b>
+              <span className="small">{out > 0 && <span className="neg">−{money(out)}</span>}{inn > 0 && <span className="pos"> +{money(inn)}</span>}</span>
+            </div>
+            {d.rows.map((e) => <EntryRow key={e.id} e={e} onOpen={onOpen} onDelete={onDelete} />)}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function EntryRow({ e, onOpen, onDelete }) {
