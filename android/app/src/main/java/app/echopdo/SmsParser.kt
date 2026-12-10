@@ -111,6 +111,14 @@ object SmsParser {
         return NAMES.firstOrNull { (k, _) -> Regex(k).containsMatchIn(id) }?.second ?: id.ifEmpty { "Bank" }
     }
 
+    /** The same reader for text that did not come as an SMS: a bank app's push notification or a bank e-mail alert. */
+    fun parseText(body: String, bank: String): BankTxn? {
+        val text = body.replace(Regex("\\s+"), " ").trim()
+        if (HARD_SKIP.containsMatchIn(text) || isCardBillPayment(text)) return null
+        if (!clearlyTxn(text) && SOFT_SKIP.containsMatchIn(text)) return null
+        return icici(text) ?: bob(text) ?: federal(text) ?: kotak(text) ?: generic(text, bank, true)
+    }
+
     fun parse(sender: String?, body: String): BankTxn? {
         val text = body.replace(Regex("\\s+"), " ").trim()
         if (HARD_SKIP.containsMatchIn(text) || isCardBillPayment(text)) return null

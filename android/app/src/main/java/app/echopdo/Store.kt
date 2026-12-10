@@ -82,6 +82,15 @@ object Store {
     // On unless turned off in the app (Android's "Notification access" must also be allowed).
     fun upiEnabled(ctx: Context) = prefs(ctx).getBoolean("upi", true)
     fun setUpiEnabled(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("upi", on).apply() }
+    /** Apps chosen under "More apps" (bank apps, Gmail…): package → name. */
+    fun extraApps(ctx: Context): Map<String, String> {
+        val o = prefs(ctx).getString("upiExtra", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
+        return o.keys().asSequence().associateWith { o.optString(it) }
+    }
+    fun setExtraApps(ctx: Context, apps: Map<String, String>) {
+        val o = JSONObject(); apps.forEach { (k, v) -> o.put(k, v) }
+        prefs(ctx).edit().putString("upiExtra", o.toString()).apply()
+    }
     /** Recent payment notices waiting for their bank SMS: [{ key, at, direction, amount, name, app, state }]. state: open | named | sent */
     @Synchronized fun upiRecent(ctx: Context): JSONArray {
         val cutoff = System.currentTimeMillis() - 24 * 3600_000L

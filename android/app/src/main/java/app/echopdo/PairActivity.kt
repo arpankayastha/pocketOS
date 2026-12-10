@@ -176,6 +176,8 @@ class PairActivity : Activity() {
             row.addView(button("UPI log", false) { startActivity(Intent(this, SmsLogActivity::class.java).putExtra("kind", "upi")) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
             row.addView(button("Turn off", false) { Store.setUpiEnabled(this, false); showPaired(null) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
             add(row)
+            add(para("Small UPI payments (₹500 or less) get no bank SMS from 1 Jan 2027. Choose the bank apps or Gmail to read payment notifications from, so they are still added."))
+            add(button("More apps…", false) { startActivity(Intent(this, AppPickerActivity::class.java)) }, 6, dp(46))
             add(button("Read notifications now", false) {
                 Thread {
                     val n = runCatching { UpiNotifications.rescan(this) }.getOrDefault(-1)

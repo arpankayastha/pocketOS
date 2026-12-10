@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- To list the installed apps in "More apps" (bank apps, Gmail) — only their names, on this phone. -->
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"
@@ -62,6 +67,14 @@
             android:taskAffinity="app.echopdo.quick"
             android:theme="@style/Theme.EChopdo.Sheet"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- More apps: which bank apps / Gmail to read payment notifications from (UPI under ₹500 has no bank SMS from 1 Jan 2027). -->
+        <activity
+            android:name=".AppPickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="app.echopdo.quick"
+            android:theme="@style/Theme.EChopdo.Sheet" />
 
         <!-- SMS log: what the app did with each bank SMS (opened from the phone's settings screen). -->
         <activity

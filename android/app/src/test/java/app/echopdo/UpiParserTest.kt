@@ -76,4 +76,18 @@ class UpiParserTest {
         val n = UpiParser.parse(paytm, "₹1,250 spent using Pocket Money", "9000000001 made a payment using Pocket Money. Tap to see details.")!!
         assertEquals(1250.0, n.amount, 0.0)
     }
+
+    // Bank apps and bank e-mail alerts (made-up text): small UPI payments have no SMS from 1 Jan 2027.
+    @Test fun bankAppNotificationIsReadLikeAnSms() {
+        val a = UpiParser.parseBank("Demo Bank app", "Payment alert", "Rs 40.00 debited from a/c XX1234 on 03-01-27 to VPA shop@demobank. UPI Ref 600000000020")
+        assertNotNull(a); assertEquals("out", a!!.direction); assertEquals(40.0, a.amount, 0.0); assertEquals("shop@demobank", a.name); assertEquals("Demo Bank app", a.app)
+        val b = UpiParser.parseBank("Gmail", "Transaction alert", "Rs.250.00 has been credited to your a/c XX1234 on 03-01-27 by UPI from DEMO PERSON. Ref 600000000021")
+        assertNotNull(b); assertEquals("in", b!!.direction); assertEquals(250.0, b.amount, 0.0)
+    }
+
+    @Test fun bankAppNotificationsThatAreNotPaymentsAreIgnored() {
+        assertNull(UpiParser.parseBank("Demo Bank app", "Offer", "Get a pre-approved loan of Rs 5,00,000 now"))
+        assertNull(UpiParser.parseBank("Gmail", "Your OTP", "123456 is your OTP for Rs 500.00 payment"))
+        assertNull(UpiParser.parseBank("Gmail", "Weekly digest", "5 new messages"))
+    }
 }

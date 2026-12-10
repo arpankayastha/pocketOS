@@ -39,12 +39,14 @@ object UpiLink {
 
     /** Blocking. One notification posted by GPay / Paytm. */
     fun handle(ctx: Context, pkg: String, title: String?, text: String?, postTime: Long) {
-        val app = UpiParser.appFor(pkg) ?: return
+        val extra = Store.extraApps(ctx)
+        val app = UpiParser.appFor(pkg, extra) ?: return
+        val own = UpiParser.APPS.containsKey(pkg)   // GPay / Paytm / PhonePe… are logged in full; a chosen bank app or Gmail only when it was a payment
         val shown = listOfNotNull(title?.takeIf { it.isNotBlank() }, text?.takeIf { it.isNotBlank() }).joinToString(" · ")
         if (shown.isEmpty()) return
         runCatching { Store.seedSmsRecentFromLog(ctx) }
-        val n = UpiParser.parse(pkg, title, text)
-        if (n == null) { Store.logUpi(ctx, postTime, app, shown, "skip", "Not a completed payment"); return }
+        val n = if (own) UpiParser.parse(pkg, title, text) else UpiParser.parseBank(app, title, text)
+        if (n == null) { if (own) Store.logUpi(ctx, postTime, app, shown, "skip", "Not a completed payment"); return }
         // Apps re-post a notification when it updates: read each once.
         if (!Store.markSeen(ctx, "u" + Integer.toHexString("$pkg $shown ${postTime / 60_000}".hashCode()))) return
         val what = "${if (n.direction == "in") "Money in" else "Money out"} · ${Calc.money(n.amount)}${n.name?.let { " · $it" } ?: ""}"
@@ -54,6 +56,14 @@ object UpiLink {
             return
         }
         val recent = Store.upiRecent(ctx)
+        // Two apps often announce the same payment (a bank app and Gmail, or PhonePe and the bank): keep the first.
+        for (i in 0 until recent.length()) {
+            val r = recent.getJSONObject(i)
+            if (r.optString("app") != n.app && r.optString("direction") == n.direction && Math.abs(r.optDouble("amount") - n.amount) < 0.001 && Math.abs(r.optLong("at") - postTime) < 5 * 60_000L) {
+                Store.logUpi(ctx, postTime, app, shown, "sent", "$what · same payment as ${r.optString("app")}'s notification")
+                return
+            }
+        }
         recent.put(JSONObject().put("key", "$postTime|$shown".hashCode()).put("at", postTime).put("direction", n.direction)
             .put("amount", n.amount).put("name", n.name ?: "").put("app", n.app).put("state", "open").put("shown", shown))
         Store.setUpiRecent(ctx, recent)
@@ -205,7 +215,7 @@ class UpiNotifications : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val ctx = applicationContext
         if (!Store.paired(ctx) || !Store.upiEnabled(ctx)) return
-        val job = read(sbn) ?: return
+        val job = read(sbn, Store.extraApps(ctx)) ?: return
         Thread { runCatching { UpiLink.handle(ctx, job.pkg, job.title, job.text, job.at) } }.start()
     }
 
@@ -214,8 +224,8 @@ class UpiNotifications : NotificationListenerService() {
     companion object {
         @Volatile private var instance: UpiNotifications? = null
 
-        private fun read(sbn: StatusBarNotification): Posted? {
-            if (UpiParser.appFor(sbn.packageName) == null) return null
+        private fun read(sbn: StatusBarNotification, extra: Map<String, String>): Posted? {
+            if (UpiParser.appFor(sbn.packageName, extra) == null) return null
             val n = sbn.notification ?: return null
             if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
             val ex = n.extras
@@ -231,7 +241,8 @@ class UpiNotifications : NotificationListenerService() {
             val svc = instance ?: return -1
             val active = runCatching { svc.activeNotifications }.getOrNull() ?: return -1
             val cutoff = System.currentTimeMillis() - 24 * 3600_000L
-            val jobs = active.mapNotNull { read(it) }.filter { it.at >= cutoff }.sortedBy { it.at }
+            val extra = Store.extraApps(ctx)
+            val jobs = active.mapNotNull { read(it, extra) }.filter { it.at >= cutoff }.sortedBy { it.at }
             for (j in jobs) runCatching { UpiLink.handle(ctx, j.pkg, j.title, j.text, j.at) }
             return jobs.size
         }

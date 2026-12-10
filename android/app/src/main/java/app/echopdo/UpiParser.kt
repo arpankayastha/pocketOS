@@ -18,6 +18,9 @@ object UpiParser {
     val APPS = mapOf(
         "com.google.android.apps.nbu.paisa.user" to "GPay",
         "net.one97.paytm" to "Paytm",
+        "com.phonepe.app" to "PhonePe",
+        "in.org.npci.upiapp" to "BHIM",
+        "com.dreamplug.androidapp" to "CRED",
     )
 
     private val SKIP = Regex(
@@ -33,7 +36,8 @@ object UpiParser {
     private val NAME_AFTER_FROM = Regex("(?i)\\bfrom\\s+([^\\n]+?)(?=\\s+(?:on|via|using|to|at|with|ref|upi|\\.|,|$)|[.,]|$)")
     private val NAME_BEFORE_PAID_YOU = Regex("(?i)^\\s*([^\\n]+?)\\s+(?:paid|sent)\\s+you\\b")
 
-    fun appFor(pkg: String?): String? = APPS[pkg]
+    /** [extra]: apps chosen under "More apps" (bank apps, Gmail…), package → name. */
+    fun appFor(pkg: String?, extra: Map<String, String> = emptyMap()): String? = APPS[pkg] ?: extra[pkg]
 
     /** [title] and [text] as the notification shows them. Null if it isn't a completed payment. */
     fun parse(pkg: String?, title: String?, text: String?): UpiNotice? {
@@ -54,6 +58,16 @@ object UpiParser {
         }
         val name = nameOf(direction, t, x, full)
         return UpiNotice(direction, amount, name, app)
+    }
+
+    /** A bank app's push notification or a bank e-mail alert ("Rs 40.00 debited from a/c XX1234 … UPI Ref …"): the bank-SMS reader
+     *  does the work. Anything it isn't sure about is left alone (the bank SMS, or you, will cover it). */
+    fun parseBank(app: String, title: String?, text: String?): UpiNotice? {
+        val full = listOf(tidy(title), tidy(text)).filter { it.isNotEmpty() }.joinToString(" · ")
+        if (full.isEmpty()) return null
+        val t = SmsParser.parseText(full, app) ?: return null
+        if (!t.sure || (t.direction != "in" && t.direction != "out")) return null
+        return UpiNotice(t.direction, t.amount, t.payee?.takeIf { it.length in 2..60 }, app)
     }
 
     // Whitespace squeezed, and the "Tap to see details." call to action dropped (its "to see details" is not a payee).
