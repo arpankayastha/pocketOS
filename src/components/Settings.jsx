@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { TrashIcon, PencilIcon, PasskeyIcon, FingerprintIcon, ChevronDownIcon } from '../lib/icons'
+import { TrashIcon, PencilIcon, PasskeyIcon, FingerprintIcon, ChevronDownIcon, BackIcon } from '../lib/icons'
+import { useBackAction } from '../lib/backNav'
 import { generatePin, manageMembers } from '../lib/members'
 import { describeWebAuthnError, platformAuthenticatorAvailable, deviceName } from '../lib/webauthn'
 import { fingerprintHere, MIN_MASTER_PASSWORD } from '../lib/useVault'
@@ -18,7 +19,7 @@ import { leaveDemo, switchToDemo } from '../lib/demo'
 import SwipeRow from './SwipeRow'
 import { decideSignup, loadSignupRequests, useIsAdmin, useWaitingSignups } from '../lib/signups'
 
-const SETTINGS_PAGE_KEY = 'pocketos.settingsPage'
+const ROW_ICONS = { you: '👤', money: '💰', family: '👪', phone: '📱' }
 
 // Settings, grouped by what they are for (the user's request: "club them accordingly"):
 //   You          your profile (top, always), how it looks, Home cards, how it locks, passkeys
@@ -36,25 +37,34 @@ export default function Settings({ accounts, categories, refresh, households, ac
     !member && ['family', 'Family', 'Households, their logins, and who may join.'],
     ['phone', 'Phone', 'The Android quick-add widget and your weekly Google Drive backup.'],
   ].filter(Boolean)
-  const [page, setPageState] = useState(() => {
-    try { const p = sessionStorage.getItem(SETTINGS_PAGE_KEY); return pages.some(([id]) => id === p) ? p : 'you' } catch { return 'you' }
-  })
-  const setPage = (id) => { setPageState(id); try { sessionStorage.setItem(SETTINGS_PAGE_KEY, id) } catch { /* ignore */ } }
+  // Settings opens on an overview (your profile and four big rows); a row opens its page, ‹ or Android back returns.
+  const [page, setPage] = useState(null)
+  useBackAction(page !== null, () => setPage(null), 3)
   const info = pages.find(([id]) => id === page) || pages[0]
   const full = (node) => <div style={{ gridColumn: '1 / -1' }}>{node}</div>
 
   return (
     <section className="settings">
       <ProfileCard email={email} fullName={fullName} member={member} demo={demo} isOwner={isOwner} appLock={appLock} />
-      <div className="subnav" role="tablist" aria-label="Settings sections">
-        {pages.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={info[0] === id} className={info[0] === id ? 'on' : ''} onClick={() => setPage(id)}>{label}{id === 'family' && waiting > 0 && <span className="tab-dot" aria-label={`${waiting} waiting for approval`} />}</button>
-        ))}
-      </div>
-      <p className="muted small settings-intro">{info[2]}</p>
+      {page === null ? (
+        <div className="settings-rows">
+          {pages.map(([id, label, hint]) => (
+            <button key={id} type="button" className="settings-row" onClick={() => setPage(id)}>
+              <span className="settings-ic">{ROW_ICONS[id]}{id === 'family' && waiting > 0 && <i className="more-dot" aria-label={`${waiting} waiting for approval`} />}</span>
+              <span className="grow"><b>{label}</b><span className="muted small">{id === 'family' && waiting > 0 ? `${waiting} waiting for approval` : hint}</span></span>
+              <span className="settings-chev" aria-hidden="true">›</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="settings-pagehead">
+          <button type="button" className="btn icon settings-back" aria-label="Back to Settings" onClick={() => setPage(null)}><BackIcon /></button>
+          <div><h2 className="settings-pagetitle">{info[1]}</h2><div className="muted small">{info[2]}</div></div>
+        </div>
+      )}
 
       <div className="grid2">
-        {info[0] === 'you' && (<>
+        {page === 'you' && (<>
           {member && appLock && full(<FingerprintCard appLock={appLock} />)}
           {full(<Appearance />)}
           {full(<HomeCardsCard />)}
@@ -62,7 +72,7 @@ export default function Settings({ accounts, categories, refresh, households, ac
           {full(<Passkeys />)}
         </>)}
 
-        {info[0] === 'money' && (<>
+        {page === 'money' && (<>
           <Accounts accounts={accounts} activeHouseholdId={activeHouseholdId} refresh={refresh} />
           {!member && activeHouseholdId && full(
             <HisabCategories key={activeHouseholdId} householdId={activeHouseholdId} householdName={households.find((h) => h.id === activeHouseholdId)?.name} />
@@ -70,7 +80,7 @@ export default function Settings({ accounts, categories, refresh, households, ac
           <Categories categories={categories} activeHouseholdId={activeHouseholdId} refresh={refresh} />
         </>)}
 
-        {info[0] === 'family' && (<>
+        {page === 'family' && (<>
           {full(<Households households={households} activeHouseholdId={activeHouseholdId} setActiveHouseholdId={setActiveHouseholdId} createHousehold={createHousehold} refresh={refresh} vault={vault} />)}
           {!member && !demo && <SignupRequests />}
           {isOwner && (
@@ -85,7 +95,7 @@ export default function Settings({ accounts, categories, refresh, households, ac
           )}
         </>)}
 
-        {info[0] === 'phone' && (<>
+        {page === 'phone' && (<>
           {full(<PhoneWidget Collapsible={Collapsible} households={households} activeHouseholdId={activeHouseholdId} member={member} />)}
           {!member && full(<BackupCard />)}
         </>)}

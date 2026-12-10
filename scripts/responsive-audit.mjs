@@ -239,11 +239,13 @@ for (const w of widths) {
   await step(page, w, 'More', async () => { await clickBy(page, '.pill-bar button', 'More'); await page.waitForSelector('.more') })
   await step(page, w, 'settings', async () => { await clickBy(page, '.more-tile', 'Settings') })
   // every Settings section, with all its cards opened
-  for (const label of await page.$$eval('.settings .subnav button', (bs) => bs.map((b) => b.textContent.trim())).catch(() => [])) {
+  for (const label of await page.$$eval('.settings-row b', (bs) => bs.map((b) => b.textContent.trim())).catch(() => [])) {
     await step(page, w, `settings · ${label} · all cards open`, async () => {
-      await clickBy(page, '.settings .subnav button', label); await page.waitForTimeout(300)
+      await clickBy(page, '.settings-row', label); await page.waitForSelector('.settings-pagehead'); await page.waitForTimeout(300)
       await page.evaluate(() => document.querySelectorAll('.coll:not(.open) .coll-toggle').forEach((b) => b.click()))
     })
+    await page.click('.settings-back', { force: true }).catch(() => {})
+    await page.waitForSelector('.settings-row').catch(() => {})
   }
   // other modules
   await step(page, w, 'Vault', async () => { await clickBy(page, '.pill-bar button', 'More'); await clickBy(page, '.more-tile', 'Vault') })

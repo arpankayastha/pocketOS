@@ -62,6 +62,11 @@ const BUDGET_GROUPS = [
   { id: 'hisab', label: 'Hisab', icon: BookIcon, subs: [['hisab', 'Hisab']] },
   { id: 'more', label: 'More', icon: MoreIcon, subs: [['more', 'More']] }, // phones: other modules, households and Settings (⚙ on desktop)
 ]
+// Each of these screens is a page of its own: a big title and a line about it, with its sibling pages as pills underneath.
+const PAGE_TITLES = {
+  plan: ['Plan', "What's coming up, month by month"], transactions: ['Entries', 'Everything you added by hand'],
+  loans: ['Loans', 'Long-term loans and their cost'], dues: ['Dues', 'Money with family and friends'], deals: ['Deals', 'Buying or selling a property'],
+}
 const groupOf = (route) => (route === 'settings' ? 'more' : BUDGET_GROUPS.find((g) => g.subs.some(([id]) => id === route))?.id || null)
 
 const VAULT_TABS = [
@@ -326,10 +331,14 @@ function BudgetModule({ topbar, email, fullName = '', member, appLock, vault, st
       </Topbar>
       <main className="content fade-in" {...pageSwipe}>
         {subs.length > 1 && (
-          <div className="subnav" role="tablist" {...barSwipe}>
-            {subs.map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
-            ))}
+          <div className="pagehead" {...barSwipe}>
+            <h1 className="pagehead-title">{PAGE_TITLES[tab]?.[0]}</h1>
+            <div className="muted pagehead-sub">{PAGE_TITLES[tab]?.[1]}</div>
+            <div className="subnav" role="tablist">
+              {subs.map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
+              ))}
+            </div>
           </div>
         )}
         {data.error && <div className="alert error">Database error: {data.error}. Did you run <code>supabase/schema.sql</code>?</div>}
