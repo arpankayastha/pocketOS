@@ -193,6 +193,8 @@ for (const w of widths) {
   await step(page, w, 'home', async () => {})
   await step(page, w, 'Home · tidy up sheet', async () => { await page.waitForSelector('.tidy-chip'); await page.click('.tidy-chip'); await page.waitForSelector('.tidy-sheet') })
   await closeTop(page)
+  await step(page, w, 'Home · month pulse sheet', async () => { await page.waitForSelector('.home-pulse'); await page.click('.home-pulse'); await page.waitForSelector('.pulse-sheet') })
+  await closeTop(page)
   for (const tab of ['Month', 'Loans', 'Hisab']) {
     await step(page, w, `tab ${tab}`, async () => { await clickBy(page, '.pill-bar button', tab) })
     for (const s of await page.$$eval('.subnav button', (bs) => bs.map((b) => b.textContent.trim())).catch(() => [])) {
@@ -201,6 +203,13 @@ for (const w of widths) {
   }
   // sheets and forms
   await step(page, w, 'Hisab · add entry', async () => { await clickBy(page, '.pill-bar button', 'Hisab'); await page.waitForTimeout(500); await page.click('.fab', { force: true }); await page.waitForSelector('.modal') })
+  await step(page, w, 'Hisab · slide to save', async () => {
+    await page.evaluate(() => localStorage.setItem('pocketos.swipeSave', '1')); await page.keyboard.press('Escape')
+    await closeTop(page); await page.click('.fab', { force: true }); await page.waitForSelector('.sts')
+    const box = await page.$eval('.sts', (e) => { const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 })
+    if (!box) throw new Error('slider wider than the screen')
+    await page.evaluate(() => localStorage.removeItem('pocketos.swipeSave')); await closeTop(page); await page.click('.fab', { force: true }); await page.waitForSelector('.modal')
+  })
   await step(page, w, 'Hisab · entry with an amount', async () => { for (const k of ['2', '4', '0', '0']) await clickBy(page, '.hb-keys button', k) })
   await step(page, w, 'Hisab · split sheet', async () => { await clickBy(page, '.hb-sources button', 'Split'); await page.waitForSelector('.hb-split') })
   await step(page, w, 'Hisab · split divided', async () => {

@@ -6,7 +6,7 @@ import { loadDeals, loadLoans, summaryOf } from '../lib/loans'
 import { loadDues } from '../lib/dues'
 import { householdColor } from '../lib/colors'
 import { homeCardsOff } from '../lib/homeCards'
-import { dealProgress, greeting, greetingEmoji, greetName, keptInfo, loanJourney, mood, nextBill, pace, peopleSummary, spendByHousehold, togoText, weekItems } from '../lib/homeLogic'
+import { dealProgress, greeting, greetingEmoji, greetName, keptInfo, loanJourney, pulse as pulseOf, mood, nextBill, pace, peopleSummary, spendByHousehold, togoText, weekItems } from '../lib/homeLogic'
 import { MASK, useHideAmounts } from '../lib/hideAmounts'
 import { EyeIcon, BookIcon, PlanIcon, ListIcon, LoansIcon, UsersIcon, WalletIcon, CalendarIcon } from '../lib/icons'
 import { DashboardSkeleton } from './Skeleton'
@@ -24,6 +24,7 @@ const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN
 export default function Home({ categories, accounts, activeHouseholdId, households, setActiveHouseholdId, name, go, ...rest }) {
   const [state, setState] = useState(null)
   const [showNumbers, setShowNumbers] = useState(false)
+  const [pulseOpen, setPulseOpen] = useState(false)
   const [hide, toggleHide] = useHideAmounts()
   const R = (n) => (hide ? MASK : rs(n)) // every amount on Home goes through this, so the eye can mask them all
   const off = useMemo(() => new Set(homeCardsOff()), [])
@@ -61,13 +62,15 @@ export default function Home({ categories, accounts, activeHouseholdId, househol
     const people = off.has('people') ? null : peopleSummary(dues, dealDueIds)
     const pc = month ? pace({ left: month.left, total, today: day, spentToday: month.todaySpent || 0 }) : null
     const kept = off.has('kept') ? null : keptInfo(month, prev)
+    const keptAny = keptInfo(month, prev) // the pulse uses it even when the Kept card is switched off
+    const pul = off.has('pulse') ? null : pulseOf(pc, keptAny)
     const bill = month ? nextBill({ [thisMonth]: month.items || [], [shiftMonth(thisMonth, 1)]: next?.items || [] }, day) : null
-    return { month, feel, total, week, dealCards, journeys, people, spend, pc, kept, bill }
+    return { month, feel, total, week, dealCards, journeys, people, spend, pc, kept, keptAny, pul, bill }
   }, [state, off, day, thisMonth])
 
   const swatch = (h) => householdColor(h, households)
   if (!view) return <DashboardSkeleton />
-  const { month, feel, week, dealCards, journeys, people, spend, pc, kept, bill } = view
+  const { month, feel, week, dealCards, journeys, people, spend, pc, kept, keptAny, pul, bill } = view
   const weekTotal = week.filter((r) => r.kind === 'expense').reduce((s, r) => s + r.amount, 0)
   const hello = greetName(households.find((h) => h.id === activeHouseholdId)?.name, name)
   const catName = (id) => categories.find((c) => c.id === id)?.name
@@ -125,6 +128,15 @@ export default function Home({ categories, accounts, activeHouseholdId, househol
           <button key={id} type="button" onClick={() => go(id)}><span className="home-mic"><Icon /></span>{label}</button>
         ))}
       </div>
+
+      {pul && month && (
+        <button type="button" className="home-card home-tap home-pulse" onClick={() => setPulseOpen(true)}>
+          <div className="home-hd"><span className="home-ic t-accent">✦</span><h3>Month pulse</h3><span className="home-r">{pul.words}</span></div>
+          <div className="home-pulsenum">{hide ? '••' : `${pul.score}%`}</div>
+          <div className="home-pulsebar" role="img" aria-label={`Month pulse ${pul.score} percent`}><i style={{ width: `${pul.score}%` }} /><s style={{ left: `${pul.score}%` }} /></div>
+        </button>
+      )}
+      {pulseOpen && pul && <PulseSheet pul={pul} month={month} kept={keptAny} pc={pc} R={R} onClose={() => setPulseOpen(false)} />}
 
       {kept && (
         <div className="home-card home-kept">
@@ -244,3 +256,24 @@ async function householdSpends(ids, month) {
   return spendByHousehold(entries.data || [], new Set((books.data || []).map((b) => b.id)))
 }
 
+
+function PulseSheet({ pul, month, kept, pc, R, onClose }) {
+  const income = month.income + month.received
+  return (
+    <div className="modal-bg" onMouseDown={onClose}>
+      <div className="card modal pulse-sheet" onMouseDown={(e) => e.stopPropagation()}>
+        <h3>Month pulse</h3>
+        <div className="home-pulsenum big">{pul.score}%</div>
+        <div className="home-pulsebar" role="img" aria-label={`Month pulse ${pul.score} percent`}><i style={{ width: `${pul.score}%` }} /><s style={{ left: `${pul.score}%` }} /></div>
+        <p className="pulse-words">{pul.words}.{kept?.points !== null && kept?.points >= 2 ? ` ${kept.points} points more kept than last month.` : ''}</p>
+        <div className="pulse-tiles">
+          <div><small>Money in</small><b>{R(income)}</b></div>
+          <div><small>Spent so far</small><b>{R(Math.max(0, income - (kept ? kept.kept : month.left)))}</b></div>
+          {kept && <div className="wide"><small>Kept so far</small><b>{R(kept.kept)}</b><span className="muted small">{Math.round(kept.share * 100)}% of income</span></div>}
+        </div>
+        <p className="muted small">How it is worked out: how much of the month&apos;s money is left compared with how much of the month is left ({Math.round(pul.ahead * 100)}%), and — when income is known — how much of it you keep, counting 30% as full ({pul.keep === null ? 'not known yet' : `${Math.round(pul.keep * 100)}%`}). 60% / 40%. It is a gentle guide, never a target.</p>
+        <div className="actions"><button type="button" className="btn primary" onClick={onClose}>Done</button></div>
+      </div>
+    </div>
+  )
+}

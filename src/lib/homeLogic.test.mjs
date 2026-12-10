@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { greeting, greetingEmoji, firstName, greetName, pace, togoText, keptInfo, nextBill, addDays, mood, dueDateOf, weekItems, dealProgress, loanJourney, spendByHousehold, peopleSummary } from './homeLogic.js'
+import { greeting, greetingEmoji, firstName, greetName, pace, togoText, keptInfo, nextBill, addDays, mood, dueDateOf, weekItems, dealProgress, loanJourney, spendByHousehold, peopleSummary, pulse } from './homeLogic.js'
 
 for (const [h, want] of [[0, 'Good night'], [1, 'Good night'], [4, 'Good night'], [5, 'Good morning'], [8, 'Good morning'], [11, 'Good morning'], [12, 'Good afternoon'], [16, 'Good afternoon'], [17, 'Good evening'], [20, 'Good evening'], [21, 'Good night'], [23, 'Good night']]) {
   assert.equal(greeting(new Date(2026, 9, 22, h)), want, `hour ${h}`)
@@ -72,6 +72,15 @@ assert.equal(loanJourney(loan, { gold: true }, '2026-10-22'), null)
 // Households and people.
 assert.deepEqual(spendByHousehold([{ household_id: 'h1', direction: 'out', amount: 100, book_id: 'b1' }, { household_id: 'h1', direction: 'out', amount: 50, book_id: 'occ' }, { household_id: 'h2', direction: 'in', amount: 9, book_id: 'b2' }, { household_id: 'h2', direction: 'out', amount: 7, book_id: 'b2' }], new Set(['b1', 'b2'])), { h1: 100, h2: 7 })
 assert.deepEqual(peopleSummary([{ id: 1, balance: 2700 }, { id: 2, balance: -120000 }, { id: 3, balance: -7000000 }, { id: 4, balance: 0 }], new Set([3])), { lent: 2700, settling: 120000, open: 2 })
+// Month pulse
+assert.equal(pulse(null, null), null)
+assert.equal(pulse({ moneyShare: null, monthShare: 0.5 }, null), null)
+assert.equal(pulse({ moneyShare: 0.6, monthShare: 0.5 }, { share: 0.42 }).score, 100)           // ahead of pace, keeping more than 30 %
+assert.equal(pulse({ moneyShare: 0.25, monthShare: 0.5 }, { share: 0.15 }).score, 50)            // half the pace score (0.5) and half the keep score (0.5)
+assert.equal(pulse({ moneyShare: 0.3, monthShare: 0.6 }, null).score, 50)                         // no income known: the pace alone
+assert.equal(pulse({ moneyShare: 0, monthShare: 0.6 }, null).words, 'Needs a little care')
+assert.equal(pulse({ moneyShare: 0.5, monthShare: 0.5 }, null).words, 'Doing well')
+
 console.log('home logic ok')
 
 // pace: 26 Oct has 5 days to go; ₹18,000 of ₹90,000 left is 20 % of the money against 16 % of the month

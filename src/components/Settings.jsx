@@ -1,3 +1,4 @@
+import { useSwipeSave } from '../lib/swipeSave'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { TrashIcon, PencilIcon, PasskeyIcon, FingerprintIcon, ChevronDownIcon, BackIcon } from '../lib/icons'
@@ -256,6 +257,7 @@ function HomeCardsCard() {
 
 function Appearance() {
   const [pref, setPref] = useState(themePref)
+  const [swipeSave, setSwipeSave] = useSwipeSave()
   const pick = (v) => { setPref(v); setThemePref(v) }
   return (
     <Collapsible id="appearance" title="Appearance" summary={THEMES.find(([v]) => v === pref)[1] + (pref === 'system' ? ' (follows this phone)' : '')}>
@@ -265,6 +267,10 @@ function Appearance() {
         ))}
       </div>
       <p className="muted small" style={{ margin: '8px 0 0' }}>Just for this phone. System follows your phone's dark / light setting.</p>
+      <label className="check" style={{ marginTop: 12 }}>
+        <input type="checkbox" checked={swipeSave} onChange={(e) => setSwipeSave(e.target.checked)} />
+        Slide to save in Hisab entries (instead of a Save button)
+      </label>
     </Collapsible>
   )
 }

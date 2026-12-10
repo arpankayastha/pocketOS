@@ -1,3 +1,5 @@
+import SwipeToSave from './SwipeToSave'
+import { useSwipeSave } from '../lib/swipeSave'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { calendarDays } from '../lib/hisabCalendar'
 import { currentMonth, money, moneyShort, monthLabel, shiftMonth, today } from '../lib/format'
@@ -442,6 +444,7 @@ function EntrySheet({ book, books, accounts = [], categories, onCategoryAdded, e
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [saved, setSaved] = useState(null) // last "Save & next" summary
+  const [swipeSave] = useSwipeSave()
   const amount = evaluate(expr)
   // A split of the amount across categories ([{ category, amount }]); it only counts while it still adds up to the amount typed.
   const [split, setSplit] = useState(null)
@@ -585,7 +588,9 @@ function EntrySheet({ book, books, accounts = [], categories, onCategoryAdded, e
         {saved && !error && <div className="muted small hb-saved">✓ Saved {saved} — add the next one</div>}
         <div className="actions">
           {!entry && <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>Save &amp; next</button>}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => save(false)}>{busy ? 'Saving…' : entry ? 'Save' : 'Save & close'}</button>
+          {swipeSave
+            ? <SwipeToSave label={entry ? 'Slide to save' : 'Slide to save & close'} busy={busy} onConfirm={() => save(false)} />
+            : <button type="button" className="btn primary" disabled={busy} onClick={() => save(false)}>{busy ? 'Saving…' : entry ? 'Save' : 'Save & close'}</button>}
         </div>
       </div>
       {splitOpen && amount > 0 && (

@@ -146,3 +146,14 @@ export function peopleSummary(dues, excludeIds = new Set()) {
   }
   return { lent, settling, open }
 }
+
+// Month pulse: one calm number for how the month is going, from two things you can see on Home — how much of the month's money is
+// left compared with how much of the month is left (60 %), and how much of your income you keep (40 %). With no income known it is the first alone.
+export function pulse(pc, kept) {
+  if (!pc || pc.moneyShare === null || pc.monthShare === null) return null
+  const ahead = Math.max(0, Math.min(1, pc.moneyShare / Math.max(pc.monthShare, 0.05)))
+  const keep = kept ? Math.max(0, Math.min(1, kept.share / 0.3)) : null
+  const score = Math.round(100 * (keep === null ? ahead : 0.6 * ahead + 0.4 * keep))
+  const words = score >= 75 ? 'Doing well' : score >= 50 ? 'Going steadily' : 'Needs a little care'
+  return { score, words, ahead, keep }
+}
