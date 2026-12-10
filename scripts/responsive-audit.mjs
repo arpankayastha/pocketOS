@@ -55,6 +55,7 @@ const dataFor = (status) => ({
     // a payment that repeats monthly (shows up under "Repeats we noticed" in Plan)
     ...[1, 2, 3].map((back) => { const d = new Date(); d.setUTCDate(16); d.setUTCMonth(d.getUTCMonth() - back); return { id: 'el' + back, household_id: H, book_id: 'b1', direction: 'out', amount: 1840, occurred_on: d.toISOString().slice(0, 10), category: 'Housing', source: 'UPI', note: 'Electric Co', created_at: today } }),
     { id: 'rent', household_id: H, book_id: 'b1', direction: 'out', amount: 25000, occurred_on: today.slice(0, 8) + '05', category: 'Housing', source: 'UPI', note: 'House rent', recurring_item_id: 'r1', created_at: today },
+    { id: 'oth1', household_id: H, book_id: 'b1', direction: 'out', amount: 208, occurred_on: today, category: 'Other', source: 'UPI', note: null, created_at: today },
     { id: 'in1', household_id: H, book_id: 'b1', direction: 'in', amount: 5000, occurred_on: today.slice(0, 8) + '08', category: 'Refund', source: 'Cash', note: 'Returned', created_at: today },
   ],
   hisab_categories: [{ id: 'hc1', household_id: H, direction: 'out', name: 'Food', icon: '🍽️', position: 0 }, { id: 'hc3', household_id: H, direction: 'out', name: 'Groceries', icon: '🛒', position: 1 }, { id: 'hc4', household_id: H, direction: 'out', name: 'Household', icon: '🏠', position: 2 }, { id: 'hc2', household_id: H, direction: 'in', name: 'Salary', icon: '💼', position: 0 }],
@@ -64,7 +65,7 @@ const dataFor = (status) => ({
   property_deals: [{ id: 'p1', household_id: H, name: 'New flat', kind: 'buy', price: 8500000, checklist: [{ id: 'k1', label: 'Sale agreement', done: true, where: '', note: '' }], archived: false, created_at: today }],
   lists: [{ id: 'L1', household_id: H, user_id: 'u1', name: 'Groceries', icon: '🛒', kind: 'list', sections: ['Vegetables', 'Dairy'], shared_with: [], tabs: [], is_template: false, archived: false, created_at: today }, { id: 'L2', household_id: H, user_id: 'u1', name: 'Griha pravesh', icon: '🏠', kind: 'occasion', sections: [], shared_with: [], tabs: ['tasks', 'samagri', 'people'], event_date: '2026-12-12', event_time: '07:00', place: 'New flat', is_template: false, archived: false, created_at: today }],
   list_items: [{ id: 'i1', list_id: 'L1', household_id: H, tab: 'items', name: 'Onions', qty: '2 kg', section: 'Vegetables', done: false, cleared: false, created_at: today }, { id: 'i3', list_id: 'L2', household_id: H, tab: 'tasks', name: 'Book pandit', due_date: '2026-12-01', assignee: 'Asha', done: false, cleared: false, created_at: today }],
-  captures: [], quick_devices: [], household_members: [], vault_items: [], vault_unlockers: [],
+  captures: [{ id: 'cap1', household_id: H, status: 'filed', target: 'hisab', entry_id: 'oth1', payee: 'GUJARAT ST', bank: 'SPCB', account_hint: '0325', amount: 208, occurred_on: today, direction: 'out', created_at: today }], quick_devices: [], household_members: [], vault_items: [], vault_unlockers: [],
 })
 
 async function newContext(browser, w, { signedIn = true, status = 'approved' } = {}) {
@@ -190,6 +191,8 @@ for (const w of widths) {
     await ctx.close(); continue
   }
   await step(page, w, 'home', async () => {})
+  await step(page, w, 'Home · tidy up sheet', async () => { await page.waitForSelector('.tidy-chip'); await page.click('.tidy-chip'); await page.waitForSelector('.tidy-sheet') })
+  await closeTop(page)
   for (const tab of ['Month', 'Loans', 'Hisab']) {
     await step(page, w, `tab ${tab}`, async () => { await clickBy(page, '.pill-bar button', tab) })
     for (const s of await page.$$eval('.subnav button', (bs) => bs.map((b) => b.textContent.trim())).catch(() => [])) {

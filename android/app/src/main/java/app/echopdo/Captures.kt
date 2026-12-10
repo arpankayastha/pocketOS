@@ -40,7 +40,7 @@ object Captures {
         // Personal SMS (a phone number) are never looked at, nor logged.
         if (!SmsParser.fromBank(sender)) return false
         val d = SmsParser.decide(sender, text)
-        val log = { outcome: String, detail: String -> runCatching { Store.logSms(ctx, smsTime, sender, text, outcome, detail) } }
+        val log: (String, String) -> Unit = { outcome, detail -> runCatching { Store.logSms(ctx, smsTime, sender, text, outcome, detail) }; Unit }
         val t = d.txn ?: run {
             log(if (d.reason.contains("OTP", true) || d.reason.contains("password", true) || d.reason.contains("verification", true)) "otp" else d.outcome, d.reason)
             return false
@@ -48,6 +48,14 @@ object Captures {
         val what = "${d.reason} · ${Calc.money(t.amount)}${t.accountHint?.let { " · ••$it" } ?: ""}"
         // Key without "|" (the list separator): a reference, else a hash of sender + text.
         if (!Store.markSeen(ctx, t.ref ?: "h" + Integer.toHexString("$sender $text".hashCode()))) { log("sent", "$what · already sent"); return false }
+        // Direction or amount could be read two ways: don't guess, ask ("Check ₹208").
+        if (!t.sure) { hold(ctx, t, smsTime); log("check", "$what · ${t.why} — waiting for your tap"); return true }
+        return deliver(ctx, t, sender, text, smsTime, notify, refresh, what, log)
+    }
+
+    /** A payment read for sure: sends it, shows the result. Also used when you settle a "Check" payment. */
+    private fun deliver(ctx: Context, t: BankTxn, sender: String?, text: String, smsTime: Long, notify: Boolean, refresh: Boolean, what: String,
+                        log: (String, String) -> Unit): Boolean {
         // GPay / Paytm told us who this payment was to: use that name instead of a bare UPI id.
         val notice = if (t.direction == "in" || t.direction == "out") runCatching { UpiLink.claimNotice(ctx, t.direction, t.amount, smsTime) }.getOrNull() else null
         val named = notice?.optString("name")?.takeIf { it.isNotEmpty() }
@@ -100,6 +108,38 @@ object Captures {
             (if (sent < payments) ", ${payments - sent} already sent" else "") + (lastError?.let { " · $it" } ?: "")
         Store.setSmsStatus(ctx, summary)
         return summary
+    }
+
+    // ----- "Check" payments: the SMS could be read two ways, so you decide -----
+    private fun heldJson(t: BankTxn, smsTime: Long) = JSONObject().put("direction", t.direction).put("amount", t.amount).put("date", t.date?.toString())
+        .put("account_hint", t.accountHint).put("card", t.card).put("payee", t.payee).put("ref", t.ref).put("bank", t.bank).put("why", t.why).put("at", smsTime)
+
+    fun hold(ctx: Context, t: BankTxn, smsTime: Long) {
+        val nm = manager(ctx) ?: return
+        val h = heldJson(t, smsTime)
+        val id = 30_000 + ((t.ref ?: "${t.amount}$smsTime").hashCode() and 0xFFFF)
+        fun act(a: String, dir: String?, req: Int) = PendingIntent.getBroadcast(ctx, req,
+            Intent(ctx, ActionReceiver::class.java).setAction(a).putExtra("held", h.toString()).putExtra("dir", dir).putExtra("nid", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val edit = PendingIntent.getActivity(ctx, id, Intent(ctx, QuickAddActivity::class.java).setAction("app.echopdo.HELD.$id")
+            .putExtra("direction", t.direction).putExtra("amount", t.amount.toString()).putExtra("date", (t.date ?: LocalDate.now()).toString())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFFE8694A.toInt()).setAutoCancel(true).setContentIntent(edit)
+            .setContentTitle("Check ${Calc.money(t.amount)}${t.payee?.let { " · $it" } ?: ""}")
+            .setContentText(t.why.ifEmpty { "Please check this payment" })
+            .setSubText(listOfNotNull(t.bank, t.accountHint?.let { "·$it" }).joinToString(" "))
+            .addAction(Notification.Action.Builder(null, "Paid", act(ActionReceiver.HELD_ADD, "out", id + 1)).build())
+            .addAction(Notification.Action.Builder(null, "Received", act(ActionReceiver.HELD_ADD, "in", id + 2)).build())
+            .addAction(Notification.Action.Builder(null, "Ignore", act(ActionReceiver.HELD_IGNORE, null, id + 3)).build())
+        nm.notify(id, b.build())
+    }
+
+    /** Settles a "Check" payment: [dir] is "out" (paid) or "in" (received). Blocking. */
+    fun settle(ctx: Context, held: JSONObject, dir: String): String {
+        val t = BankTxn(dir, held.optDouble("amount"), held.optString("date").takeIf { it.isNotEmpty() && it != "null" }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            held.optString("account_hint").takeIf { it.isNotEmpty() && it != "null" }, held.optBoolean("card"), held.optString("payee").takeIf { it.isNotEmpty() && it != "null" },
+            held.optString("ref").takeIf { it.isNotEmpty() && it != "null" }, held.optString("bank"))
+        val ok = deliver(ctx, t, null, "", held.optLong("at"), notify = true, refresh = true, what = "Check payment", log = { _, _ -> })
+        return if (ok) "Added ${Calc.money(t.amount)} as ${if (dir == "out") "paid" else "received"}" else "Not added"
     }
 
     // ----- Notification with one-tap actions -----

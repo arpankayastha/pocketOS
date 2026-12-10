@@ -25,6 +25,7 @@ import { useBackAction, useBackButton } from './lib/backNav'
 import { DashboardSkeleton, ListSkeleton } from './components/Skeleton'
 import { BrandMark, HomeIcon, LoansIcon, BookIcon, PlanIcon, SettingsIcon, PlusIcon, KeyIcon, ShieldIcon, LockIcon, UmbrellaIcon, MoreIcon } from './lib/icons'
 import More from './components/More'
+import Tidy from './components/Tidy'
 
 // Tabs and modules load on demand (code-split), so the first screen only downloads the shell.
 // The Home tab and the chart chunk are preloaded as soon as the app starts (see preloadBudget).
@@ -339,6 +340,7 @@ function BudgetModule({ topbar, email, fullName = '', member, appLock, vault, st
               <CaptureInbox householdId={data.activeHouseholdId} categories={data.categories} accounts={data.accounts}
                 onFiled={() => { setDataVersion((v) => v + 1); data.refresh() }} />
             )}
+            {['dashboard', 'hisab'].includes(tab) && data.activeHouseholdId && <Tidy householdId={data.activeHouseholdId} onChanged={() => { setDataVersion((v) => v + 1); data.refresh() }} />}
             {tab === 'dashboard' && <Home key={dataVersion} {...data} name={firstName(fullName || email)} go={setTab} />}
             {tab === 'transactions' && <Transactions key={dataVersion} {...data} />}
             {tab === 'plan' && <Plan {...data} />}

@@ -228,4 +228,23 @@ class SmsParserTest {
             if (c.payee != null) assertEquals(c.body, c.payee, t.payee)
         }
     }
+
+    @Test fun unclearReadsAskInsteadOfGuessing() {
+        // Both a paid-kind and a received-kind word, nothing tying the amount to one of them: ask.
+        val a = p("VM-DEMOBK-S", "Your A/c XX2222 payment of Rs 120.00 paid to SHOP ONE; cashback credited soon")
+        assertFalse(a.sure); assertTrue(a.why.isNotEmpty())
+        // Two different amounts and no word tying either to the payment: ask.
+        val b = p("VM-DEMOBK-S", "Spent Rs 450.00 at SHOP TWO on card XX1234. Convenience fee Rs 20.00 extra")
+        assertFalse(b.sure)
+    }
+
+    @Test fun clearReadsAreNotHeld() {
+        // "debited for Rs.208" settles the direction even though "credited to a/c" follows.
+        val a = p("VM-DEMOCB-S", "Your a/c no. XXXXXXXX1111 is debited for Rs.210.00 on 10-11-26 and credited to a/c no. XXXXX2222 (UPI Ref no 600000000001). DEMOCB")
+        assertTrue(a.sure); assertEquals("out", a.direction)
+        val b = p("JX-CENTBK-T", "A/c XX4444 credited by Rs. 5000.00 on 15092026 via UPI from DEMO PERSON via Ref No. 600000000003. -CBoI")
+        assertTrue(b.sure); assertEquals("in", b.direction)
+        val c = p("AD-FEDBNK-T", "Debited Rs 145.00 from a/c X5678 on 23Aug26 19:54 via UPI to SOME NAME. Ref 623500000001.Bal Rs 99.25. Not you? Call 18004251199 -Federal Bank")
+        assertTrue(c.sure)
+    }
 }

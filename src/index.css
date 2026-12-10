@@ -1422,3 +1422,11 @@ input:focus, select:focus { background: var(--card); }
   .pill-nav.many .pill-bar button.active { padding: 0 5px; gap: 0; }
   .pill-nav.many .pill-bar button.active .pill-label { max-width: 0; opacity: 0; }
 }
+
+/* Tidy up: payments filed as "Other" */
+.tidy-list { display: grid; gap: 10px; }
+.tidy-row { display: grid; gap: 4px; padding: 12px 14px; border-radius: 20px; background: var(--card-2); }
+.tidy-top { display: flex; justify-content: space-between; gap: 10px; }
+.tidy-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tidy-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 0 2px; }
+.tidy-chips .chip { flex: none; white-space: nowrap; }

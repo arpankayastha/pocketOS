@@ -14,6 +14,8 @@ data class BankTxn(
     val payee: String?,         // VPA or name of the other side
     val ref: String?,           // UPI / bank reference, used to avoid duplicates
     val bank: String,
+    val sure: Boolean = true,   // false: the direction or the amount could be read two ways — the phone asks before adding it
+    val why: String = "",      // what was unclear, shown in the "Check" notification
 )
 
 // Reads Indian bank transaction SMS on the phone. Formats are matched loosely (amount,
@@ -204,7 +206,7 @@ object SmsParser {
     // SBI internet banking: "Thx for INB txn of Rs.2500.00 frm A/c x0000 to ICICI Bank" (no debited word).
     private val TXN_FROM_ACCOUNT = Regex("(?i)\\btxn of\\b.{0,40}?\\b(?:frm|from)\\s+(?:your\\s+)?a/?c")
     private val IN_WORDS = Regex("(?i)\\b(credited|cr|received|deposited|refunded|added)\\b|\\bcredit(?= by\\b)")
-    private val AMOUNT_WORD = Regex("(?i)(?:debited|credited|withdrawn|deposited)\\s+(?:by|with|for)\\s+(?:rs\\.?|inr|₹)?\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)")
+    private val AMOUNT_WORD = Regex("(?i)(debited|credited|withdrawn|deposited)\\s+(?:by|with|for)\\s+(?:rs\\.?|inr|₹)?\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)")
     private val NOT_AMOUNT = Regex("(?i)(bal|balance|limit|lmt|avl|available|outstanding|due|total)[^0-9]{0,6}$")
     private val REF = listOf(
         Regex("(?i)UPI[-/:](?:[A-Z]-|P2[AM]/)?(\\d{9,})"),
@@ -225,7 +227,10 @@ object SmsParser {
         val plain = t.replace(Regex("(?i)(credit|debit)\\s+card"), "card")
         val out = OUT_WORDS.find(plain); val inn = IN_WORDS.find(plain)
         val to = TO_ACCOUNT.find(plain)
-        val direction = when {
+        // "debited for Rs.208" / "credited by Rs.5000": the word that sits right before the amount says which way it went.
+        val aw = AMOUNT_WORD.find(t)
+        val awDir = aw?.let { if (it.groupValues[1].lowercase() in setOf("debited", "withdrawn")) "out" else "in" }
+        val direction = awDir ?: when {
             // "… transferred / credited to your A/c XX1234" is money in; "… debited from your A/c" is out.
             // … unless the SMS first says this account was debited ("is debited for Rs.200 … and credited to a/c
             // no. XXXX1614": the credit is the other side of a payment this account made).
@@ -236,7 +241,8 @@ object SmsParser {
             inn != null -> "in"
             else -> return null
         }
-        val amount = AMOUNT_WORD.find(t)?.groupValues?.get(1)
+        val amounts = AMOUNT.findAll(t).filter { !NOT_AMOUNT.containsMatchIn(t.substring(maxOf(0, it.range.first - 24), it.range.first)) }.map { it.groupValues[1].replace(",", "") }.distinct().toList()
+        val amount = aw?.groupValues?.get(2)
             ?: AMOUNT.findAll(t).firstOrNull { !NOT_AMOUNT.containsMatchIn(t.substring(maxOf(0, it.range.first - 24), it.range.first)) }?.groupValues?.get(1)
             ?: return null
         val card = Regex("(?i)\\bcard\\b").containsMatchIn(t)
@@ -244,7 +250,13 @@ object SmsParser {
         val vpa = Regex("(?i)(?<![A-Za-z0-9])(?!debited@|credited@)[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}").find(t)?.value
         val payee = (PAYEE.take(4).firstNotNullOfOrNull { it.find(t)?.groupValues?.get(1) } ?: vpa ?: PAYEE[4].find(t)?.groupValues?.get(1))
             ?.trim()?.trimEnd('.')?.trim()?.takeUnless { it.isEmpty() || Regex("^[Xx*\\d\\s]+$").matches(it) }
-        return BankTxn(direction, money(amount), findDate(t), acct, card, payee, ref, bank)
+        // Unsure when both a "debited" and a "credited" kind of word are there and nothing ties the amount to one of them,
+        // or when two different amounts could be the payment.
+        val explicit = TO_ACCOUNT.containsMatchIn(plain) != FROM_ACCOUNT.containsMatchIn(plain) // one clear "to / from your a/c" phrase
+        val bothWays = awDir == null && !explicit && out != null && inn != null
+        val twoAmounts = aw == null && amounts.size >= 2
+        val why = when { bothWays -> "Couldn't tell if this was paid or received"; twoAmounts -> "Couldn't tell which amount is the payment"; else -> "" }
+        return BankTxn(direction, money(amount), findDate(t), acct, card, payee, ref, bank, sure = why.isEmpty(), why = why)
     }
 
     private fun findDate(t: String): LocalDate? =

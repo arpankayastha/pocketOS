@@ -20,6 +20,8 @@ class ActionReceiver : BroadcastReceiver() {
         const val CAP_UNFILE = "app.echopdo.CAP_UNFILE" // take an automatically added payment out again
         const val CAP_SELF = "app.echopdo.CAP_SELF"     // "My account": a transfer; skip this payee from now on
         const val CAP_UNBILL = "app.echopdo.CAP_UNBILL" // undo "card bill marked paid"
+        const val HELD_ADD = "app.echopdo.HELD_ADD"       // a "Check" payment settled as paid / received
+        const val HELD_IGNORE = "app.echopdo.HELD_IGNORE"
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -43,6 +45,13 @@ class ActionReceiver : BroadcastReceiver() {
                         })
                         Notify.saved(app, entry, res)
                         if (res is SaveResult.Failed && res.unpaired) QuickWidget.refreshAll(app)
+                    }
+                    HELD_ADD, HELD_IGNORE -> {
+                        Notify.cancel(app, intent.getIntExtra("nid", 0))
+                        if (intent.action == HELD_ADD) {
+                            val held = JSONObject(intent.getStringExtra("held") ?: "{}")
+                            toast(app, runCatching { Captures.settle(app, held, intent.getStringExtra("dir") ?: "out") }.getOrElse { "No internet — try again" })
+                        } else toast(app, "Ignored")
                     }
                     CAP_UNBILL -> {
                         Notify.cancel(app, intent.getIntExtra("nid", 0))
