@@ -35,7 +35,7 @@ object Notify {
     fun saved(ctx: Context, entry: JSONObject, result: SaveResult) {
         val nm = manager(ctx) ?: return
         val nid = (System.currentTimeMillis() % 100000).toInt()
-        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFF60A5FA.toInt())
+        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFFE8694A.toInt())
             .setAutoCancel(true).setTimeoutAfter(15 * 60_000L)
         when (result) {
             is SaveResult.Saved -> {

@@ -181,7 +181,7 @@ object Captures {
         val nm = manager(ctx) ?: return
         val id = nid(c)
         val choose = PendingIntent.getActivity(ctx, id, chooseIntent(ctx, c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFF60A5FA.toInt())
+        val b = Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFFE8694A.toInt())
             .setAutoCancel(true).setContentIntent(choose).setSubText(subtitle(c))
         if (c.optBoolean("bill")) {
             // A card bill paid (its "payment received" SMS).

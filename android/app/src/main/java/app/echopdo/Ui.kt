@@ -15,16 +15,16 @@ import android.widget.TextView
 
 // Small helpers for the programmatic UI (same palette as the web app's dark theme).
 object C {
-    val bg = Color.parseColor("#1e2330")
-    val card = Color.parseColor("#262c3a")
-    val card2 = Color.parseColor("#2f3646")
-    val line = Color.parseColor("#3a4254")
-    val text = Color.parseColor("#e7eaf0")
-    val muted = Color.parseColor("#a1a9b9")
-    val accent = Color.parseColor("#9aa7e6")
-    val accent2 = Color.parseColor("#343c5c")
-    val pos = Color.parseColor("#7cc29b")
-    val neg = Color.parseColor("#e09393")
+    val bg = Color.parseColor("#161211")
+    val card = Color.parseColor("#211b19")
+    val card2 = Color.parseColor("#2a2321")
+    val line = Color.parseColor("#332b28")
+    val text = Color.parseColor("#f4ece8")
+    val muted = Color.parseColor("#9b8f8a")
+    val accent = Color.parseColor("#ff9b7d")
+    val accent2 = Color.parseColor("#3b2620")
+    val pos = Color.parseColor("#8fd18a")
+    val neg = Color.parseColor("#f08a85")
     fun alpha(color: Int, a: Float) = Color.argb((a * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 }
 

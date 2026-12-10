@@ -128,7 +128,7 @@ object Updates {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "New versions of eChopdo" })
-        nm.notify(NID, Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFF60A5FA.toInt())
+        nm.notify(NID, Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat).setColor(0xFFE8694A.toInt())
             .setContentTitle(title).setContentText(text).setAutoCancel(true).apply { tap?.let { setContentIntent(it) } }.build())
     }
 }
