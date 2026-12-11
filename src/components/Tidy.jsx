@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { loadCategories as loadHisabCategories, iconFor } from '../lib/hisab'
+import { loadCategories as loadHisabCategories, addCategory, iconFor } from '../lib/hisab'
 import { money } from '../lib/format'
 
 // Payments the phone added by itself that ended up in "Other" (it couldn't tell what they were): a chip above Home / Hisab
@@ -69,6 +69,20 @@ function TidySheet({ rows, householdId, onClose, onChanged }) {
   useEffect(() => { loadHisabCategories(householdId).then(setCats).catch(() => {}) }, [householdId])
   useEffect(() => { if (!rows.length) onClose() }, [rows, onClose])
 
+  const [typed, setTyped] = useState({}) // what's typed in each row's own box
+  // Typed by hand: a name the household already has is used as spelled there, a new one is added to its categories first.
+  async function pickTyped(row) {
+    const name = (typed[row.id] || '').trim().replace(/\s+/g, ' ')
+    if (!name) return
+    setBusy(row.id); setError(null)
+    try {
+      const known = cats.find((c) => c.direction === row.dir && c.name.toLowerCase() === name.toLowerCase())
+      const finalName = known ? known.name : (await addCategory(householdId, row.dir, name, cats)).name
+      if (!known) setCats((cs) => [...cs, { direction: row.dir, name: finalName }])
+      setTyped((t) => ({ ...t, [row.id]: '' }))
+      await pick(row, finalName)
+    } catch (e) { setBusy(null); setError(e.message || 'Could not add that category') }
+  }
   async function pick(row, name) {
     setBusy(row.id); setError(null)
     const { error: err } = await supabase.from('hisab_entries').update({ category: name }).in('id', row.items.map((r) => r.entry_id))
@@ -103,6 +117,11 @@ function TidySheet({ rows, householdId, onClose, onChanged }) {
                 ))}
                 <button type="button" className="chip chip-btn" onClick={() => skip(r)}>Leave as Other</button>
               </div>
+              <form className="tidy-own" onSubmit={(e) => { e.preventDefault(); pickTyped(r) }}>
+                <input value={typed[r.id] || ''} maxLength={40} placeholder="Or type a category…" aria-label={`Category for ${r.payee || r.bank}`}
+                  onChange={(e) => setTyped((t) => ({ ...t, [r.id]: e.target.value }))} />
+                <button type="submit" className="btn" disabled={busy === r.id || !(typed[r.id] || '').trim()}>Set</button>
+              </form>
             </div>
           ))}
         </div>

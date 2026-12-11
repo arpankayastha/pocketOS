@@ -1510,3 +1510,6 @@ input:focus, select:focus { background: var(--card); }
 .hb-sheet .actions:has(.sts){flex-wrap:wrap}
 .hb-sheet .actions:has(.sts) .btn{flex:1 1 100%}
 .hb-sheet .actions:has(.sts) .sts{flex:1 1 100%;width:100%;max-width:100%;box-sizing:border-box}
+.tidy-own{display:flex;gap:8px;align-items:center;padding-top:4px}
+.tidy-own input{flex:1;min-width:0}
+.tidy-own .btn{flex:none}

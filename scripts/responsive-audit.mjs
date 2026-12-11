@@ -191,7 +191,7 @@ for (const w of widths) {
     await ctx.close(); continue
   }
   await step(page, w, 'home', async () => {})
-  await step(page, w, 'Home · tidy up sheet', async () => { await page.waitForSelector('.tidy-chip'); await page.click('.tidy-chip'); await page.waitForSelector('.tidy-sheet') })
+  await step(page, w, 'Home · tidy up sheet', async () => { await page.waitForSelector('.tidy-chip'); await page.click('.tidy-chip'); await page.waitForSelector('.tidy-sheet'); await page.waitForSelector('.tidy-own input') })
   await closeTop(page)
   await step(page, w, 'Home · month pulse sheet', async () => { await page.waitForSelector('.home-pulse'); await page.click('.home-pulse'); await page.waitForSelector('.pulse-sheet') })
   await closeTop(page)
