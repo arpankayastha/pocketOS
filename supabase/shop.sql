@@ -2041,3 +2041,44 @@ end $$;
 alter table public.shop_event_bookings drop constraint shop_event_bookings_advance_mode_check;
 alter table public.shop_event_bookings add constraint shop_event_bookings_advance_mode_check check (advance_mode in ('cash', 'online', 'split'));
 alter table public.shop_event_bookings add column if not exists advance_cash numeric(10,2);
+-- migration event_booking_due_deposit (owner, 12 Dec: "Book wale me payment option me due wala option add kar de aur
+-- deposit bhi"): the counter's event Book sheet can put the booking amount into the customer's dues or take it from their
+-- deposit. One call (shop_event_book_counter): the booking with advance_paid = the amount and advance_mode 'due' /
+-- 'deposit' (so Start takes it off like any payment when booking), plus a shop_dues_added row (money in only when
+-- collected) or a deposit 'use' row (money came in when the deposit was paid; refused over the balance). Neither is money
+-- in today — dayTotals skips them. Both rows carry event_booking_id so Delete booking can undo them.
+alter table public.shop_event_bookings drop constraint shop_event_bookings_advance_mode_check;
+alter table public.shop_event_bookings add constraint shop_event_bookings_advance_mode_check check (advance_mode in ('cash', 'online', 'split', 'due', 'deposit'));
+alter table public.shop_dues_added add column if not exists event_booking_id uuid references public.shop_event_bookings(id) on delete set null;
+alter table public.shop_deposits add column if not exists event_booking_id uuid references public.shop_event_bookings(id) on delete set null;
+
+create or replace function public.shop_event_book_counter(p_booking jsonb, p_mode text default null, p_cash numeric default null)
+returns uuid language plpgsql set search_path = '' as $$
+declare b public.shop_event_bookings; e public.shop_events; what text; bal numeric;
+begin
+  insert into public.shop_event_bookings (household_id, event_id, slot_start, customer_name, customer_phone, players, hours, amount,
+    with_friend, friend_name, advance_paid, advance_mode, advance_cash)
+  values ((p_booking->>'household_id')::uuid, (p_booking->>'event_id')::uuid, (p_booking->>'slot_start')::timestamptz,
+    p_booking->>'customer_name', nullif(p_booking->>'customer_phone', ''), coalesce((p_booking->>'players')::int, 1),
+    coalesce((p_booking->>'hours')::int, 1), coalesce((p_booking->>'amount')::numeric, 0),
+    coalesce((p_booking->>'with_friend')::boolean, false), nullif(p_booking->>'friend_name', ''),
+    case when p_mode is null then 0 else coalesce((p_booking->>'amount')::numeric, 0) end, p_mode,
+    case when p_mode = 'split' then p_cash end)
+  returning * into b;
+  select * into e from public.shop_events where id = b.event_id;
+  what := e.name || ' · ' || to_char(b.slot_start at time zone 'Asia/Kolkata', 'Dy DD Mon HH12:MI am');
+  if p_mode = 'due' and b.advance_paid > 0 then
+    if length(trim(coalesce(b.customer_name, ''))) < 2 then raise exception 'Add the customer’s name to keep it as dues.'; end if;
+    insert into public.shop_dues_added (household_id, customer_name, customer_phone, amount, owed, reason, event_booking_id)
+    values (b.household_id, b.customer_name, b.customer_phone, b.advance_paid, b.advance_paid, what, b.id);
+  elsif p_mode = 'deposit' and b.advance_paid > 0 then
+    perform pg_advisory_xact_lock(hashtext('gx-deposit:' || b.household_id::text));
+    bal := public.shop_deposit_balance(b.household_id, b.customer_name, b.customer_phone);
+    if bal + 0.5 < b.advance_paid then raise exception '% has only ₹% in their deposit.', b.customer_name, round(greatest(bal, 0)); end if;
+    insert into public.shop_deposits (household_id, customer_name, customer_phone, kind, amount, note, event_booking_id)
+    values (b.household_id, b.customer_name, b.customer_phone, 'use', b.advance_paid, what, b.id);
+  end if;
+  return b.id;
+end $$;
+revoke all on function public.shop_event_book_counter(jsonb, text, numeric) from public, anon;
+grant execute on function public.shop_event_book_counter(jsonb, text, numeric) to authenticated;

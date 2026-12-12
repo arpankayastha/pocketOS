@@ -101,7 +101,12 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
 
   const slots = ev && day ? daySlots(ev, day) : []
   const totalSlots = ev ? eventDays(ev).reduce((a, d) => a + daySlots(ev, d).length * ev.capacity, 0) : 0
-  const advance = bookings.reduce((a, b) => a + Number(b.advance_paid), 0)
+  const advance = bookings.reduce((a, b) => a + (b.advance_mode === 'due' ? 0 : Number(b.advance_paid)), 0)
+  // Owner, 12 Dec: "Rahul ne khel liya hai to aise kyu dikha raha" — an arrived booking says played / playing from its session.
+  const sessOfB = (b) => evSessions.filter((x) => x.event_booking_id === b.id && x.status !== 'cancelled')
+  const played = (b) => { const ss = sessOfB(b); return ss.length > 0 && ss.every((x) => x.status === 'closed') }
+  const playedLine = (b) => { const ss = sessOfB(b); const more = ss.reduce((a, x) => a + sessionPaid(x), 0)
+    return !ss.length ? 'arrived' : played(b) ? `played ✓${more ? ` · +${rs(more)} at the counter` : ''}` : 'playing now' }
   const done = (msg) => { setSheet(null); toast(msg); loadBookings(); loadEvents() }
 
   async function received(b) {
@@ -124,7 +129,12 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
     }
     const { error } = await supabase.from('shop_event_bookings').update({ status: 'cancelled', advance_paid: 0, amount: 0 }).eq('id', b.id)
     setSheet(null)
-    if (error) toast(error.message); else { toast(`${b.customer_name}’s booking deleted`); loadBookings() }
+    if (error) { toast(error.message); return }
+    // Owner, 12 Dec: a booking put into dues / taken from a deposit — the due is cleared and the deposit given back.
+    let undo = null
+    if (b.advance_mode === 'due') undo = (await supabase.from('shop_dues_added').update({ owed: 0, reason: 'Booking deleted (no dues)' }).eq('event_booking_id', b.id)).error
+    if (b.advance_mode === 'deposit') undo = (await supabase.from('shop_deposits').delete().eq('event_booking_id', b.id)).error
+    toast(undo ? `Booking deleted, but ${b.advance_mode === 'due' ? 'its dues' : 'its deposit'} couldn't be undone: ${undo.message}` : `${b.customer_name}’s booking deleted`); loadBookings()
   }
   async function setStatus(b, status) {
     if (status === 'cancelled' && !await dialog.confirm({ title: `Cancel ${b.customer_name}’s booking?`, message: Number(b.advance_paid) ? `The ${rs(b.advance_paid)} advance is non-refundable. The hours open up for someone else.` : 'The hours open up for someone else.', confirmLabel: 'Cancel booking', cancelLabel: 'Keep', danger: true })) return
@@ -222,11 +232,11 @@ export default function Events({ householdId, admin, settings, toast, onArrived 
                   <span className="gx-badge sm ev">{timeLabel(b.slot_start).replace(/:00| /g, '')}</span>
                   <div className="gx-run-main">
                     <div className="gx-name">{b.customer_name}{friendTag(b)}</div>
-                    <div className="muted small">{durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} ${advanceModeLabel(b, rs)}` : 'no advance'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : b.status === 'arrived' ? ' · arrived' : ''}</div>
+                    <div className="muted small">{durLabel((b.hours || 1) * ev.slot_minutes)} · {Number(b.advance_paid) ? `${rs(b.advance_paid)} ${advanceModeLabel(b, rs)}` : 'no advance'}{!b.payment_ok ? <span className="gx-due"> · check payment</span> : b.status === 'arrived' ? ` · ${playedLine(b)}` : ''}</div>
                   </div>
                   {!b.payment_ok ? <button className="btn small primary" onClick={(e) => { e.stopPropagation(); received(b) }}>Received</button>
                     : b.status !== 'arrived' ? <button className="btn small" onClick={(e) => { e.stopPropagation(); arrive(b) }}>Arrived</button>
-                    : <span className="pill gx-pill free">In</span>}
+                    : <span className={`pill gx-pill ${played(b) ? '' : 'free'}`}>{played(b) ? 'Done' : 'Playing'}</span>}
                 </div>
               ))}
             </div>
@@ -281,7 +291,7 @@ function EventSummary({ ev, admin, bookings, sessions, onOpen }) {
   const [all, setAll] = useState(false)
   const sessOf = (b) => sessions.filter((s) => s.event_booking_id === b.id && s.status !== 'cancelled')
   const live = bookings.filter((b) => b.status !== 'cancelled')
-  const advOk = (b) => (b.payment_ok ? Number(b.advance_paid) || 0 : 0)
+  const advOk = (b) => (b.payment_ok && b.advance_mode !== 'due' ? Number(b.advance_paid) || 0 : 0) // a due isn't money in until collected
   const atBooking = bookings.reduce((a, b) => a + advOk(b), 0)
   const atCounter = live.reduce((a, b) => a + sessOf(b).reduce((x, s) => x + sessionPaid(s), 0), 0)
   const dues = live.reduce((a, b) => a + sessOf(b).reduce((x, s) => x + Number(s.owed || 0), 0), 0)
@@ -376,18 +386,30 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
   const full = true // owner, 14 Nov: "advance wala option hata de — hum full payment hi le rahe" (counter takes the full amount)
   const paid = mode === 'none' ? 0 : full ? total : Math.min(Number(ev.advance) || 0, total)
   const [cashPart, setCashPart] = useState('') // owner, 9 Dec: cash + online
+  // Owner, 12 Dec: "Due" (into the customer's dues, paid later) and "From deposit" (taken from their deposit now).
+  const [depBal, setDepBal] = useState(null)
+  useEffect(() => {
+    setDepBal(null)
+    if (name.trim().length < 2) return
+    let live = true
+    const t = setTimeout(() => supabase.rpc('shop_deposit_balance', { p_household: householdId, p_name: name.trim(), p_phone: phone.replace(/\D/g, '').slice(-10) || null })
+      .then(({ data }) => { if (live) setDepBal(Number(data) || 0) }), 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [name, phone, householdId])
   const split = cashOnline(paid, cashPart)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   async function save() {
     if (mode === 'split' && cashPart === '') { setError('Type the cash part — the rest is online.'); return }
+    if (mode === 'due' && name.trim().length < 2) { setError('Add the customer’s name to keep it as dues.'); return }
+    if (mode === 'deposit' && (depBal ?? 0) + 0.5 < total) { setError(`Only ${rs(depBal || 0)} in their deposit.`); return }
     setBusy(true); setError(null)
-    const { error } = await supabase.from('shop_event_bookings').insert({
+    // One call (rpc shop_event_book_counter): the booking, and for Due / From deposit the dues or deposit row with it.
+    const { error } = await supabase.rpc('shop_event_book_counter', { p_booking: {
       household_id: householdId, event_id: ev.id, slot_start: slot.toISOString(),
       customer_name: name.trim(), customer_phone: phone.trim() || null, players: ev.single_player ? 1 : players, hours, amount: total,
       with_friend: pair, friend_name: pair ? friendName.trim() || null : null,
-      advance_paid: paid, advance_mode: mode === 'none' ? null : mode, advance_cash: mode === 'split' ? split.cash : null,
-    })
+    }, p_mode: mode === 'none' ? null : mode, p_cash: mode === 'split' ? split.cash : null })
     setBusy(false)
     if (error) { setError(/full/i.test(error.message) ? 'Someone just took this slot.' : error.message); return }
     onDone(`${name.trim()} booked for ${timeLabel(slot)}`)
@@ -412,7 +434,9 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
         <Chips options={Array.from({ length: ev.system_kind === 'PS' ? 3 : 1 }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={setPlayers} />
       </>)}
       <div className="caps muted">Full payment {rs(total)} · non-refundable once paid</div>
-      <Chips options={[['online', 'Online / scanner'], ['cash', 'Cash'], ['split', 'Cash + online'], ['none', 'Not paid yet']]} value={mode} onChange={setMode} />
+      <Chips options={[['online', 'Online / scanner'], ['cash', 'Cash'], ['split', 'Cash + online'], ['due', 'Due · pays later'], ...(depBal > 0.5 ? [['deposit', `From deposit · ${rs(depBal)}`]] : []), ['none', 'Not paid yet']]} value={mode === 'deposit' && !(depBal > 0.5) ? 'none' : mode} onChange={setMode} />
+      {mode === 'due' && <div className="small muted">{rs(total)} goes into Cash → Customer dues under {name.trim() || 'their name'} · no money in today.</div>}
+      {mode === 'deposit' && depBal > 0.5 && <div className={`small ${depBal + 0.5 < total ? 'neg' : 'muted'}`}>{depBal + 0.5 < total ? `Only ${rs(depBal)} in the deposit — pick another way for ${rs(total)}.` : `${rs(total)} comes off ${name.trim()}’s deposit now · ${rs(depBal - total)} left after.`}</div>}
       {mode === 'split' && <SplitPay value={paid} cashPart={cashPart} setCashPart={setCashPart} settings={settings} note={`${ev.name} payment · ${name.trim() || 'customer'}`} />}
       {mode === 'online' && <UpiQrButton settings={settings} amount={paid} note={`${ev.name} ${full ? 'payment' : 'advance'} · ${name.trim() || 'customer'}`} />}
       <div className="gx-box">
@@ -425,7 +449,7 @@ function BookSheet({ ev, slot, freeHours, settings, householdId, onClose, onDone
           </>)
         })()}
         <SumRow strong label="Total" value={rs(total)} />
-        <SumRow label={full && mode !== 'none' ? 'Paid now (full)' : 'Advance now'} value={`−${rs(paid)}`} />
+        <SumRow label={mode === 'due' ? 'Into their dues' : mode === 'deposit' ? 'From deposit' : full && mode !== 'none' ? 'Paid now (full)' : 'Advance now'} value={`−${rs(paid)}`} />
         {total - paid > 0 ? <SumRow strong label="Left to pay at the counter" value={rs(total - paid)} /> : <SumRow strong label="✓ Fully paid" value={rs(total)} />}
       </div>
       <SheetActions onClose={onClose} busy={busy} disabled={!name.trim() || (pick === 'other' && !Number(typed))} label={`Book ${durLabel(hours * ev.slot_minutes)}`} />

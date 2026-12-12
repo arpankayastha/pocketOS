@@ -75,10 +75,17 @@ export const balanceFor = (deposits, name, phone) => {
 }
 export const minutesLeft = (s, now = Date.now()) => (sessionEnd(s, now).getTime() - now) / MIN
 
+// What a GTA VI (event) session's customer paid when booking — saved in its note at Start ("… · ₹200 advance paid when
+// booking"); the session's own bill holds only the rest (owner, 12 Dec: "usne 200 ka khela, sirf 10 dikha raha").
+export const eventPrepaid = (s) => {
+  if (!s?.event_booking_id) return 0
+  const m = /₹\s?([\d,]+(?:\.\d+)?) advance paid when booking/.exec(s.note || '')
+  return m ? Number(m[1].replace(/,/g, '')) : 0
+}
 // How an event booking was paid when booking, for labels: "cash", "online" or "₹100 cash + ₹200 online".
 export const advanceModeLabel = (b, rs = (n) => `₹${Math.round(n)}`) => b?.advance_mode === 'split'
   ? `${rs(Number(b.advance_cash) || 0)} cash + ${rs((Number(b.advance_paid) || 0) - (Number(b.advance_cash) || 0))} online`
-  : b?.advance_mode || ''
+  : b?.advance_mode === 'due' ? 'in dues' : b?.advance_mode === 'deposit' ? 'from deposit' : b?.advance_mode || ''
 // One day's money from sessions, event advances, deposits paid in, dues paid back and the cash drawer (default: today).
 // A deposit is money in on the day it's paid; using it later on a session isn't counted again.
 export function dayTotals({ sessions, cash, advances, deposits = [], duesPaid = [], memberships = [] }, from = dayStart()) {
@@ -90,6 +97,7 @@ export function dayTotals({ sessions, cash, advances, deposits = [], duesPaid = 
     if (s.status === 'closed') { t.sessions++; t.minutes += s.minutes }
   }
   for (const b of advances) {
+    if (b.advance_mode === 'due' || b.advance_mode === 'deposit') continue // owner, 12 Dec: not money in today (dues later / deposit earlier)
     const p = Number(b.advance_paid) || 0
     // owner, 9 Dec: an event booking paid cash + online — advance_cash is the cash part, the rest is online
     if (b.advance_mode === 'split') { const c = Math.min(p, Number(b.advance_cash) || 0); t.cash += c; t.online += p - c }

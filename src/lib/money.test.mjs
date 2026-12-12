@@ -238,3 +238,17 @@ console.log('money rules: all good')
   if (advanceModeLabel({ advance_paid: 300, advance_mode: 'split', advance_cash: 100 }) !== '₹100 cash + ₹200 online') throw new Error('split label')
   console.log('event cash + online: all good')
 }
+
+{
+  const { eventPrepaid } = await import('./money.js')
+  if (eventPrepaid({ event_booking_id: 'x', note: 'GTA VI launch · ₹1,200 advance paid when booking' }) !== 1200) throw new Error('eventPrepaid')
+  if (eventPrepaid({ note: '₹200 advance paid when booking' }) !== 0) throw new Error('eventPrepaid no event')
+  console.log('event prepaid: all good')
+}
+
+{
+  const { dayTotals } = await import('./money.js')
+  const t = dayTotals({ sessions: [], cash: [], advances: [{ advance_paid: 300, advance_mode: 'due' }, { advance_paid: 200, advance_mode: 'deposit' }, { advance_paid: 50, advance_mode: 'cash' }] }, new Date('2026-12-12T00:00:00'))
+  if (t.cash !== 50 || t.online !== 0) throw new Error(`due / deposit event bookings counted as money: ${t.cash} ${t.online}`)
+  console.log('event due / deposit: all good')
+}

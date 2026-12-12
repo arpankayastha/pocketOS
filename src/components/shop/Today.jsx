@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { ActionGrid, ActionSheet, SessionBreakdown, inOut } from './ui'
 import { XIcon } from '../../lib/icons'
-import { duesByCustomer, addDays, dayLabel, dayStart, dayTotals, durLabel, hoursLabel, minutesLeft, sessionTotal, timeLabel, useDay, useNow, rs } from '../../lib/shop'
+import { duesByCustomer, addDays, eventPrepaid, dayLabel, dayStart, dayTotals, durLabel, hoursLabel, minutesLeft, sessionTotal, timeLabel, useDay, useNow, rs } from '../../lib/shop'
 import { DrawerCard, dueReason } from './Cash'
 import { useSwipe } from '../../lib/useSwipe'
 import { MASK, moneyMasked } from '../../lib/privacy'
@@ -153,6 +153,7 @@ function Sessions({ sessions, order, toast, onChanged, canDelete = true }) {
   const rows = sessions.filter((s) => s.status === 'closed')
   if (!rows.length) return null
   const shown = all ? rows : rows.slice(0, 8)
+  const evPart = (s) => { const p = eventPrepaid(s); return p ? `${(s.note || '').split(' · ')[0]} · ${rs(p)} paid when booking · ` : '' }
   const mode = (s) => Number(s.owed) > 0 ? `owes ${rs(s.owed)}` : Number(s.paid_cash) && Number(s.paid_online) ? 'cash + online' : Number(s.paid_online) ? 'online' : 'cash'
   return (
     <div className="card" style={{ order }}>
@@ -162,9 +163,9 @@ function Sessions({ sessions, order, toast, onChanged, canDelete = true }) {
           <span className={`gx-badge sm ${s.system_name.startsWith('PS') ? 'ps' : ''}`}>{s.system_name}</span>
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="gx-ellipsis">{s.customer_name}</div>
-            <div className="muted small gx-ellipsis">{inOut(s)} · {mode(s)}</div>
+            <div className="muted small gx-ellipsis">{inOut(s)} · {evPart(s)}{eventPrepaid(s) && !Number(s.paid_cash) && !Number(s.paid_online) && !Number(s.owed) ? 'nothing more' : mode(s)}</div>
           </div>
-          <b className={Number(s.owed) > 0 ? 'neg' : ''}>{rs(sessionTotal(s))}</b>
+          <b className={Number(s.owed) > 0 ? 'neg' : ''}>{rs(sessionTotal(s) + eventPrepaid(s))}</b>
         </div>
       ))}
       {(() => {

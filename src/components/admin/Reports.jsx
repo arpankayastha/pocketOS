@@ -18,7 +18,7 @@ export default function Reports({ householdId }) {
     return {
       days: dailyRows(data, from, to), kind: byKind(s), system: bySystem(s), staff: byStaff(s),
       bill: s.reduce((a, x) => a + sessionTotal(x), 0), discount: s.reduce((a, x) => a + Number(x.discount || 0), 0),
-      advances: data.advances.reduce((a, x) => a + Number(x.advance_paid), 0), fees: data.entries.reduce((a, x) => a + Number(x.fee), 0),
+      advances: data.advances.filter((x) => x.advance_mode !== 'due' && x.advance_mode !== 'deposit').reduce((a, x) => a + Number(x.advance_paid), 0), fees: data.entries.reduce((a, x) => a + Number(x.fee), 0),
     }
   }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   const month = ymd(from).slice(0, 7)
