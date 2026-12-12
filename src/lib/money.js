@@ -30,6 +30,15 @@ export function priceFor(rates, kind, minutes, happy = false, players = 1) {
   if (!items.length && happy) items = pick(false)
   if (!items.length || minutes <= 0) return 0
   const unit = items.map((r) => ({ minutes: r.minutes, price: (r.players || 1) === 1 ? Number(r.price) * np : Number(r.price) }))
+  // Owner, 12 Dec ("3h 30m duo = 3 × ₹150 + 2 × ₹60 = ₹570, not ₹560"): items must add up to the time exactly, so an hour
+  // pack (4 h ₹560) is used only once the time reaches it. Only when no exact mix exists (an odd time like 45 min) does the
+  // cheapest mix that covers the time apply.
+  const exact = new Array(minutes + 1).fill(Infinity)
+  exact[0] = 0
+  for (let m = 1; m <= minutes; m++) {
+    for (const it of unit) if (it.minutes <= m) exact[m] = Math.min(exact[m], exact[m - it.minutes] + it.price)
+  }
+  if (exact[minutes] < Infinity) return exact[minutes]
   const cost = new Array(minutes + 1).fill(Infinity)
   cost[0] = 0
   for (let m = 1; m <= minutes; m++) {

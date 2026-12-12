@@ -2082,3 +2082,31 @@ begin
 end $$;
 revoke all on function public.shop_event_book_counter(jsonb, text, numeric) from public, anon;
 grant execute on function public.shop_event_book_counter(jsonb, text, numeric) to authenticated;
+-- migration price_exact_mix (owner, 12 Dec: "3h 30m duo 570 hona chahiye, 560 le raha hai"): the price is the cheapest
+-- mix of rate-card items that adds up to the time exactly (in 30-minute steps), so an hour pack (duo 4 h ₹560) applies
+-- only once the time reaches it; only when no exact mix exists does the cheapest mix that covers the time apply. Same
+-- rule as priceFor in money.js (tested).
+create or replace function private.shop_price_n(p_household uuid, p_kind text, p_minutes integer, p_happy boolean, p_players integer)
+returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare n int := ceil(greatest(p_minutes, 0) / 30.0); np int := greatest(coalesce(p_players, 1), 1); cost numeric[]; ex numeric[];
+        i int; r record; c numeric; k int; use_happy boolean;
+begin
+  if n = 0 then return 0; end if;
+  use_happy := p_happy and exists (select 1 from public.shop_rates x where x.household_id = p_household and x.kind = p_kind and x.happy);
+  cost := array_fill(null::numeric, array[n + 1], array[0]);
+  ex := array_fill(null::numeric, array[n + 1], array[0]);
+  cost[0] := 0; ex[0] := 0;
+  for i in 1..n loop
+    for r in select minutes, case when players = 1 then price * np else price end as price from public.shop_rates
+             where household_id = p_household and kind = p_kind and happy = use_happy and minutes > 0 and (players = 1 or players = np) loop
+      k := ceil(r.minutes / 30.0)::int;
+      c := cost[greatest(0, i - k)] + r.price;
+      if c is not null and (cost[i] is null or c < cost[i]) then cost[i] := c; end if;
+      if k <= i and r.minutes % 30 = 0 then
+        c := ex[i - k] + r.price;
+        if c is not null and (ex[i] is null or c < ex[i]) then ex[i] := c; end if;
+      end if;
+    end loop;
+  end loop;
+  return coalesce(case when p_minutes % 30 = 0 then ex[n] end, cost[n], 0);
+end $$;

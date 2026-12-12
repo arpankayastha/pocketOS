@@ -252,3 +252,14 @@ console.log('money rules: all good')
   if (t.cash !== 50 || t.online !== 0) throw new Error(`due / deposit event bookings counted as money: ${t.cash} ${t.online}`)
   console.log('event due / deposit: all good')
 }
+
+{
+  const { priceFor } = await import('./money.js')
+  const ps = [[30, 60, 1], [60, 100, 1], [240, 320, 1], [60, 150, 2], [240, 560, 2]].map(([minutes, price, players]) => ({ kind: 'PS', minutes, price, players, happy: false }))
+  const got = priceFor(ps, 'PS', 210, false, 2)
+  if (got !== 570) throw new Error(`duo 3h30 = ${got}, want 570 (no 4h pack for 3h30)`)
+  if (priceFor(ps, 'PS', 240, false, 2) !== 560) throw new Error('duo 4h = pack 560')
+  if (priceFor(ps, 'PS', 30, false, 2) !== 120) throw new Error('duo 30 min = 2 × 60')
+  if (priceFor(ps, 'PS', 45, false, 1) !== 100) throw new Error('45 min (no exact mix) falls back to covering: 1h ₹100')
+  console.log('exact mix (no pack overshoot): all good')
+}
