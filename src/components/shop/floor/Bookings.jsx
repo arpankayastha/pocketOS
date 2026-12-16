@@ -108,7 +108,7 @@ export function Bookings({ systems = [], bookings = [], eventChecks = [], entryC
         main: req ? { label: 'Received', run: () => update('shop_bookings', b, { status: 'confirmed' }, 'Payment received · booking confirmed') }
           : { label: 'Arrived', run: () => { setOpen(null); onArrived(b) } },
         other: req ? { label: 'Not received', run: () => update('shop_bookings', b, { status: 'cancelled' }, 'Booking cancelled', notPaid(b.customer_name)) }
-          : { label: 'Cancel booking', run: () => update('shop_bookings', b, { status: 'cancelled' }, 'Booking cancelled', { title: `Cancel ${b.customer_name}’s booking?`, message: b.source === 'counter' ? (Number(b.paid) > 0 ? `The time opens up. The ${rs(b.paid)} advance stays as their deposit.` : 'The time opens up for others.') : 'The time opens up for others. The online payment is non-refundable.', confirmLabel: 'Cancel booking', cancelLabel: 'Keep', danger: true }) },
+          : { label: 'Cancel booking', run: () => update('shop_bookings', b, { status: 'cancelled' }, 'Booking cancelled', { title: `Cancel ${b.customer_name}’s booking?`, message: b.source === 'counter' ? (Number(b.paid) > 0 ? (b.paid_mode === 'deposit' ? `The time opens up. The ${rs(b.paid)} stays in their deposit.` : `The time opens up. The ${rs(b.paid)} advance is kept (non-refundable), not added to their deposit.`) : 'The time opens up for others.') : 'The time opens up for others. The online payment is non-refundable.', confirmLabel: 'Cancel booking', cancelLabel: 'Keep', danger: true }) },
       }
     }),
   ]

@@ -10,7 +10,7 @@ import { timeHistory } from './common'
 // Slots → Calendar per day, Admin → Bookings & events → Cancelled per month.
 const when = (t) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 const money = (b) => (b.source === 'counter'
-  ? (Number(b.paid) > 0 ? `${rs(b.paid)} advance (${b.paid_mode}) · stays as their deposit` : 'nothing paid')
+  ? (Number(b.paid) > 0 ? `${rs(b.paid)} advance (${b.paid_mode}) · ${b.paid_mode === 'deposit' ? 'left in their deposit' : 'kept, non-refundable'}` : 'nothing paid')
   : b.cancelled_from === 'requested' ? `${rs(b.amount)} online · payment not received (Not received)`
     : b.cancelled_from ? `${rs(b.amount)} paid online · non-refundable` : `${rs(b.amount)} online`)
 

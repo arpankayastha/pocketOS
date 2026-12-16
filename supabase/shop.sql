@@ -2110,3 +2110,66 @@ begin
   end loop;
   return coalesce(case when p_minutes % 30 = 0 then ex[n] end, cost[n], 0);
 end $$;
+
+-- migration booking_advance_not_deposit (owner, 16 Dec: "baaki logo ka deposit nahi daal rahe fir bhi deposit me add kyu ho
+-- raha"): a + Book advance is still saved as a deposit row (Start takes it off), but it is linked to its booking
+-- (shop_deposits.booking_id) and Cash → Deposits leaves out advances of bookings still to come. When a booking is cancelled
+-- (or never came), the advance is kept by the shop: a 'use' row "Advance kept · booking cancelled" takes it off the
+-- deposit (money stays in on the day it was paid; non-refundable). Old leftovers are cleared the same way.
+alter table public.shop_deposits add column if not exists booking_id uuid references public.shop_bookings(id) on delete set null;
+create index if not exists shop_deposits_booking on public.shop_deposits (booking_id) where booking_id is not null;
+
+create or replace function public.shop_book_counter(p_booking jsonb, p_advance numeric default 0, p_mode text default null)
+returns uuid language plpgsql set search_path = '' as $$
+declare b public.shop_bookings; bal numeric; held numeric;
+begin
+  insert into public.shop_bookings (household_id, kind, starts_at, minutes, players, customer_name, customer_phone, system_id, amount, status, source, paid, paid_mode, note, membership_id)
+  values ((p_booking->>'household_id')::uuid, p_booking->>'kind', (p_booking->>'starts_at')::timestamptz, (p_booking->>'minutes')::int,
+    coalesce((p_booking->>'players')::int, 1), p_booking->>'customer_name', p_booking->>'customer_phone', (p_booking->>'system_id')::uuid,
+    coalesce((p_booking->>'amount')::numeric, 0), 'confirmed', 'counter', coalesce(p_advance, 0), case when p_advance > 0 then p_mode end, nullif(p_booking->>'note', ''),
+    (p_booking->>'membership_id')::uuid)
+  returning * into b;
+  if p_advance > 0 and p_mode = 'deposit' then
+    bal := public.shop_deposit_balance(b.household_id, b.customer_name, b.customer_phone);
+    select coalesce(sum(x.paid), 0) into held from public.shop_bookings x
+      where x.household_id = b.household_id and x.id <> b.id and x.paid_mode = 'deposit' and x.status = 'confirmed'
+        and (x.customer_phone = b.customer_phone or lower(trim(x.customer_name)) = lower(trim(b.customer_name)));
+    if p_advance > coalesce(bal, 0) - held + 0.5 then
+      raise exception 'Only % is free in %’s deposit.', to_char(greatest(coalesce(bal, 0) - held, 0), 'FM₹999990'), b.customer_name;
+    end if;
+  elsif p_advance > 0 then
+    insert into public.shop_deposits (household_id, customer_name, customer_phone, kind, amount, mode, note, booking_id)
+    values (b.household_id, b.customer_name, b.customer_phone, 'add', p_advance, p_mode,
+      'Advance for booking · ' || case b.kind when 'PS' then 'PS5' else 'PC' end || ' ' || to_char(b.starts_at at time zone 'Asia/Kolkata', 'Dy DD Mon HH12:MI am'), b.id);
+  end if;
+  return b.id;
+end $$;
+
+create or replace function private.booking_advance_kept() returns trigger language plpgsql set search_path = '' as $$
+declare d record; bal numeric;
+begin
+  if new.status = 'cancelled' and old.status is distinct from 'cancelled' then
+    for d in select * from public.shop_deposits where booking_id = new.id and kind = 'add' loop
+      if exists (select 1 from public.shop_deposits where booking_id = new.id and kind = 'use') then exit; end if;
+      bal := public.shop_deposit_balance(d.household_id, d.customer_name, d.customer_phone);
+      if coalesce(bal, 0) > 0.5 then
+        insert into public.shop_deposits (household_id, customer_name, customer_phone, kind, amount, note, booking_id)
+        values (d.household_id, d.customer_name, d.customer_phone, 'use', least(d.amount, bal), 'Advance kept · booking cancelled', new.id);
+      end if;
+    end loop;
+  end if;
+  return new;
+end $$;
+create or replace trigger shop_bookings_advance_kept after update of status on public.shop_bookings for each row execute function private.booking_advance_kept();
+
+-- Back-fill: link every + Book advance to its booking (same customer, same amount, saved within 3 min, note names its time).
+update public.shop_deposits d set booking_id = (
+  select b.id from public.shop_bookings b where b.household_id = d.household_id and b.source = 'counter' and b.paid = d.amount
+    and coalesce(b.paid_mode, '') <> 'deposit'
+    and (b.customer_phone = d.customer_phone or lower(trim(b.customer_name)) = lower(trim(d.customer_name)))
+    and abs(extract(epoch from b.created_at - d.created_at)) < 180
+    and d.note like '%' || to_char(b.starts_at at time zone 'Asia/Kolkata', 'DD Mon HH12:MI am')
+  order by abs(extract(epoch from b.created_at - d.created_at)) limit 1)
+where d.kind = 'add' and d.note like 'Advance for booking%' and d.booking_id is null;
+-- Data, 16 Dec: the three stale 28 Nov "6:10 am" bookings (never came) were cancelled, and the advances of SAIRAJ's,
+-- Advik's and SAMARTH K's cancelled bookings got their "Advance kept" row, so none of them shows as a deposit.

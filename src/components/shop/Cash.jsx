@@ -125,7 +125,7 @@ export default function Cash({ shop, householdId, toast, admin }) {
       {open?.deposit && (
         <ActionSheet title={open.deposit.name} sub={`${open.deposit.phone ? `${open.deposit.phone} · ` : ''}${rs(open.deposit.balance)} left`} onClose={() => setOpen(null)}>
           <div className="gx-details">{depositEntries(shop.deposits, open.deposit.key).map((d) => (
-            <div key={d.id}><span>{d.kind === 'use' && (d.note || '').startsWith('Deleted') ? 'Deleted' : DEP_KIND[d.kind] || d.kind} · {whenAt(d.created_at)}{d.kind !== 'use' && d.mode ? ` · ${d.mode}` : ''}{d.entered_by ? ` · by ${d.entered_by}` : ''}{d.note && !d.note.startsWith('Deleted') ? ` · ${d.note}` : ''}</span>
+            <div key={d.id}><span>{d.kind === 'use' && (d.note || '').startsWith('Deleted') ? 'Deleted' : d.kind === 'use' && (d.note || '').startsWith('Advance kept') ? 'Kept' : DEP_KIND[d.kind] || d.kind} · {whenAt(d.created_at)}{d.kind !== 'use' && d.mode ? ` · ${d.mode}` : ''}{d.entered_by ? ` · by ${d.entered_by}` : ''}{d.note && !d.note.startsWith('Deleted') ? ` · ${d.note}` : ''}</span>
               <b className={d.kind === 'add' ? 'pos' : ''}>{d.kind === 'add' ? '+' : '−'}{rs(d.amount)}</b></div>
           ))}</div>
           <ActionGrid items={[
@@ -266,8 +266,12 @@ const whenAt = (t) => `${new Date(t).toLocaleDateString('en-IN', { day: 'numeric
 const depositEntries = (deposits, key) => (deposits || []).filter((d) => customerKey(d.customer_name, d.customer_phone) === key).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
 const DEP_KIND = { add: 'Added', use: 'Used', refund: 'Returned' }
 
+// A + Book advance is the booking's, not a deposit the customer chose (owner, 16 Dec: "deposit nahi daal rahe fir bhi
+// deposit me add"): advances of bookings still to come are left out here (they show on the booking; Start takes them off),
+// and a cancelled booking's advance is kept by the shop (trigger shop_bookings_advance_kept).
 function Deposits({ shop, onAdd, onOpen, order }) {
-  const rows = depositBalances(shop.deposits || [])
+  const upcoming = new Set((shop.bookings || []).filter((b) => b.status === 'confirmed').map((b) => b.id))
+  const rows = depositBalances((shop.deposits || []).filter((d) => !(d.booking_id && upcoming.has(d.booking_id))))
   const lastAdd = (key) => depositEntries(shop.deposits, key).find((d) => d.kind === 'add')
   return (
     <div className="card" style={{ order }}>

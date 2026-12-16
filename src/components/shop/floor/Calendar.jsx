@@ -16,7 +16,7 @@ export function SlotCalendar({ shop, onBook, onArrived, toast }) {
   // Owner (13 Oct): staff and admin cancel a booking from the Calendar too (✕), same rules as the Bookings card.
   async function cancel(b) {
     const msg = b.status === 'requested' ? 'This cancels the request and frees the time.'
-      : b.source === 'counter' ? (Number(b.paid) > 0 ? `The time opens up. The ${rs(b.paid)} advance stays as their deposit this month.` : 'The time opens up for others.')
+      : b.source === 'counter' ? (Number(b.paid) > 0 ? (b.paid_mode === 'deposit' ? `The time opens up. The ${rs(b.paid)} stays in their deposit.` : `The time opens up. The ${rs(b.paid)} advance is kept (non-refundable), not added to their deposit.`) : 'The time opens up for others.')
       : 'The time opens up for others. The online payment is non-refundable.'
     if (!await dialog.confirm({ title: `Cancel ${b.customer_name}’s booking?`, message: msg, confirmLabel: 'Cancel booking', cancelLabel: 'Keep', danger: true })) return
     const { error } = await supabase.from('shop_bookings').update({ status: 'cancelled' }).eq('id', b.id)

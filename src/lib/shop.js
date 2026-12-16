@@ -60,8 +60,9 @@ export function useShop(householdId) {
       // Customer dues still open (any day) and dues paid back today.
       supabase.from('shop_sessions').select('id, customer_name, customer_phone, system_name, started_at, owed, entered_by, handled_by, note, gaming_amount, extend_amount, fnb_before, fnb_while').eq('household_id', householdId).gt('owed', 0).neq('status', 'cancelled').order('started_at'),
       supabase.from('shop_dues_paid').select('*').eq('household_id', householdId).gte('created_at', from).order('created_at', { ascending: false }),
-      // Money read from the bank's SMS on the shop phone (owner, 19 Oct): today's, plus older ones not linked yet.
-      supabase.from('shop_payments_in').select('*').eq('household_id', householdId).or(`received_at.gte.${from},status.eq.new`).order('received_at', { ascending: false }).limit(300),
+      // Money read from the bank's SMS on the shop phone (owner, 19 Oct): today's, plus ones from the last 7 days not
+      // linked yet (owner, 16 Dec: old October test SMS sat there for weeks).
+      supabase.from('shop_payments_in').select('*').eq('household_id', householdId).or(`received_at.gte.${from},and(status.eq.new,received_at.gte.${new Date(Date.now() - 7 * 864e5).toISOString()})`).order('received_at', { ascending: false }).limit(300),
       // Membership plans (owner, 3 Nov): paid today (money in) and online payments still to check.
       supabase.from('shop_memberships').select('*').eq('household_id', householdId).or(`created_at.gte.${from},status.eq.requested`).neq('status', 'cancelled').order('created_at'),
       // Active plans with their hours played / left (view shop_membership_status) for Start, Extend and the rows.
