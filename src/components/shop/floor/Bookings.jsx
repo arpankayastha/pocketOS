@@ -230,9 +230,11 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
     onDone(`${name.trim()} booked${system && kind === 'PC' ? ` · ${shop.systems.find((x) => x.id === system)?.name}` : ''} · ${new Date(time).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' })} ${timeLabel(time)}`)
   }
   const slots = (avail || []).filter((a) => new Date(a.t).getTime() > Date.now() - 10 * 60_000)
+  const phoneDigits = phone.replace(/\D/g, '').length
+  const missingWhy = !time ? null : name.trim().length < 2 ? 'Type the customer’s name (top of this sheet) to book.'
+    : phoneDigits < 10 ? `Type the customer’s 10-digit mobile (top of this sheet) to book${phoneDigits ? ` — ${phoneDigits} digits so far` : ''}.` : null
   return (
     <Sheet title="Book for later" sub="A customer who called or came by. They get the slot; staff press Arrived when they come." onClose={onClose} onSubmit={save}>
-      {error && <div className="alert error">{error}</div>}
       <CustomerFields householdId={householdId} name={name} setName={setName} phone={phone} setPhone={setPhone} phonePlaceholder="10 digits" required autoFocus />
       <Chips options={[['PC', 'PC'], ['PS', 'PS5']]} value={kind} onChange={(v) => { setKind(v); setPlayers(1); setTime(null) }} />
       <Chips scroll options={days.map((d, i) => [ymdLocal(d), i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' })])} value={day} onChange={setDay} />
@@ -268,7 +270,10 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
         {payNow === 'member' ? <SumRow strong label="From membership" value={hoursLabel2(memberMins)} />
           : <SumRow strong label="At the counter" value={rs(Math.max(0, amount - (payNow === 'counter' ? 0 : payNow === 'deposit' ? Math.min(Number(adv) || 0, depFree) : Number(adv) || 0)))} />}
       </div>
-      <SheetActions onClose={onClose} busy={busy} disabled={!time || name.trim().length < 2 || phone.replace(/\D/g, '').length < 10} label={time ? `Book ${timeLabel(time)}` : 'Pick a time'} />
+      {/* Owner, 17 Dec: "7:05 ka booking nahi ho raha" — the button was greyed for a missing name / mobile with no reason
+          shown, and errors showed only at the top of a long sheet. Both now show right above the button. */}
+      {(error || missingWhy) && <div className="alert error" style={{ margin: 0 }}>{error || missingWhy}</div>}
+      <SheetActions onClose={onClose} busy={busy} disabled={!time || !!missingWhy} label={time ? `Book ${timeLabel(time)}` : 'Pick a time'} />
     </Sheet>
   )
 }
