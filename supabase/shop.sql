@@ -2176,7 +2176,34 @@ where d.kind = 'add' and d.note like 'Advance for booking%' and d.booking_id is 
 
 -- migration customer_hidden_comes_back (owner, 22 Dec: "staff ne Tanmay ka naam delete kiya, uske baad drop down me nahi
 -- dikh raha"): a number removed from the customer drop-down (shop_customer_hidden) shows again once the customer plays,
--- books or pays after it was removed (hidden.created_at < their latest activity). Bookings / event bookings count from
--- when they were made (created_at), not their future start. Full function: see the live definition of
--- public.shop_customer_search(uuid, text) — the change is the `not exists (... x.created_at >= per.last_at)` filter
--- replacing the plain `phone not in (hidden)`.
+-- books or pays after it was removed. Bookings / event bookings count from when they were made, not their future start.
+create or replace function public.shop_customer_search(p_household uuid, p_q text)
+ returns jsonb language plpgsql stable security definer set search_path to '' as $function$
+declare q text := lower(trim(coalesce(p_q, ''))); digits text := regexp_replace(coalesce(p_q, ''), '\D', '', 'g');
+begin
+  if p_household not in (select private.my_household_ids()) then raise exception 'Not your shop.' using errcode = '42501'; end if;
+  if length(q) < 2 and length(digits) < 3 then return '[]'; end if;
+  return coalesce((
+    with seen as (
+      select customer_name as name, right(regexp_replace(customer_phone, '\D', '', 'g'), 10) as phone, started_at as at from public.shop_sessions
+        where household_id = p_household and customer_phone is not null and status <> 'cancelled'
+      union all select customer_name, right(regexp_replace(customer_phone, '\D', '', 'g'), 10), created_at from public.shop_bookings
+        where household_id = p_household and customer_phone is not null
+      union all select customer_name, right(regexp_replace(customer_phone, '\D', '', 'g'), 10), created_at from public.shop_deposits
+        where household_id = p_household and customer_phone is not null
+      union all select customer_name, right(regexp_replace(customer_phone, '\D', '', 'g'), 10), created_at from public.shop_event_bookings
+        where household_id = p_household and customer_phone is not null
+      union all select name, phone, created_at from public.shop_customers where household_id = p_household and phone is not null and name is not null
+    ), per as (
+      select distinct on (phone) phone, regexp_replace(name, ' \(\d+/\d+\)$', '') as name, at as last_at,
+             count(*) over (partition by phone) as visits
+      from seen where length(phone) = 10 and name is not null and name <> 'Walk-in'
+      order by phone, at desc
+    )
+    select jsonb_agg(jsonb_build_object('name', name, 'phone', phone, 'visits', visits, 'last', last_at) order by last_at desc)
+    from (select * from per
+          where not exists (select 1 from public.shop_customer_hidden x where x.household_id = p_household and x.phone = per.phone and x.created_at >= per.last_at)
+            and ((length(q) >= 2 and (lower(name) like q || '%' or lower(name) like '% ' || q || '%'))
+             or (length(digits) >= 3 and phone like '%' || digits || '%'))
+          order by last_at desc limit 8) x), '[]');
+end $function$;
