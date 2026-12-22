@@ -22,7 +22,7 @@ export default function CustomerFields({ householdId, name, setName, phone, setP
   }, [q, open, householdId])
   // Admin and staff (owner, 13 Oct): take a wrong / duplicate number out of the list (old visits stay in the records).
   async function hide(r) {
-    if (!await dialog.confirm({ title: `Remove ${r.name} ${r.phone} from the list?`, message: 'It stops showing in the customer list. Their past visits stay in the records.', confirmLabel: 'Remove', danger: true })) return
+    if (!await dialog.confirm({ title: `Remove ${r.name} ${r.phone} from the list?`, message: 'Only for a wrong or duplicate number. It stops showing in this drop-down until they play, book or pay again (then it comes back by itself). Their visits, deposit and dues stay.', confirmLabel: 'Remove', danger: true })) return
     const { error } = await supabase.from('shop_customer_hidden').insert({ household_id: householdId, phone: r.phone })
     if (error) dialog.alert({ title: 'Couldn’t remove', message: error.message }); else setRows((x) => x.filter((y) => y.phone !== r.phone))
   }

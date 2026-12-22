@@ -2173,3 +2173,10 @@ update public.shop_deposits d set booking_id = (
 where d.kind = 'add' and d.note like 'Advance for booking%' and d.booking_id is null;
 -- Data, 16 Dec: the three stale 28 Nov "6:10 am" bookings (never came) were cancelled, and the advances of SAIRAJ's,
 -- Advik's and SAMARTH K's cancelled bookings got their "Advance kept" row, so none of them shows as a deposit.
+
+-- migration customer_hidden_comes_back (owner, 22 Dec: "staff ne Tanmay ka naam delete kiya, uske baad drop down me nahi
+-- dikh raha"): a number removed from the customer drop-down (shop_customer_hidden) shows again once the customer plays,
+-- books or pays after it was removed (hidden.created_at < their latest activity). Bookings / event bookings count from
+-- when they were made (created_at), not their future start. Full function: see the live definition of
+-- public.shop_customer_search(uuid, text) — the change is the `not exists (... x.created_at >= per.last_at)` filter
+-- replacing the plain `phone not in (hidden)`.
