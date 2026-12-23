@@ -147,7 +147,7 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
           <div className="gx-box">
             <div><b>{b.customer_name} is on break</b> · {durLabel(left)} left of their {durLabel(b.minutes)} (was on {b.system_name})</div>
             <button type="button" className="btn primary block" style={{ marginTop: 8 }} onClick={() => onResumeBreak(b, system, picked[0])}>Continue their {durLabel(left)} on {system.name}{(system.seats || 1) > 1 ? ` · C${picked[0]}` : ''}</button>
-            <div className="muted small" style={{ marginTop: 6 }}>Same bill and payments as before · or start a new entry below.</div>
+            <div className="muted small" style={{ marginTop: 6 }}>Already paid · valid today only · or start a new entry below.</div>
           </div>
         )
       })()}

@@ -2258,3 +2258,37 @@ begin
         and (s.status = 'running' or (s.status = 'closed' and s.ended_at > now() - interval '2 minutes'))), '[]'),
     'now', now());
 end $function$;
+
+-- migration break_lapse (owner, 23 Dec: "yeh valid raat tak hi rahega, 10 baje shop band hone tak — break pe gaya aur
+-- wapas nahi aaya to amount lapse ho jayega, next day use nahi kar sakte"): a session still on break at closing time of the
+-- day its break started (shop_day_hours.close_time for that date, else 10 pm IST; a close after midnight counts for the
+-- night before) is ended by itself: status closed, ended_at = when the break started, the time left is lost (it was paid
+-- in advance; anything still unpaid goes into their dues so the bill adds up), note "Break not used · lapsed at closing".
+-- pg_cron job break-lapse every 5 min.
+create or replace function private.lapse_breaks() returns integer language plpgsql security definer set search_path to '' as $$
+declare n integer;
+begin
+  with due as (
+    select s.id,
+      greatest(0, s.gaming_amount + s.extend_amount + s.fnb_before + s.fnb_while - s.discount
+        - s.paid_cash - s.paid_online - s.paid_deposit - s.owed) as unpaid
+    from public.shop_sessions s
+    left join public.shop_day_hours h on h.household_id = s.household_id and h.day = (s.paused_at at time zone 'Asia/Kolkata')::date
+    where s.status = 'running' and s.on_break and s.paused_at is not null
+      and now() >= (((s.paused_at at time zone 'Asia/Kolkata')::date
+            + case when coalesce(h.close_time, time '22:00') < time '06:00' then 1 else 0 end)
+          + coalesce(h.close_time, time '22:00')) at time zone 'Asia/Kolkata'
+  )
+  update public.shop_sessions s set status = 'closed', on_break = false, ended_at = s.paused_at, collected_at = now(),
+    owed = s.owed + due.unpaid,
+    note = concat_ws(' · ', nullif(s.note, ''), 'Break not used · lapsed at closing' || case when due.unpaid > 0 then ' · ₹' || round(due.unpaid) || ' unpaid into dues' else '' end)
+  from due where s.id = due.id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function private.lapse_breaks() from public, anon, authenticated;
+select cron.schedule('break-lapse', '*/5 * * * *', 'select private.lapse_breaks()');
+-- migration one_running_seat_skips_break (23 Dec): the one-running-session-per-seat index ignores sessions on break, so a
+-- walk-in can start on a PC whose customer is on break (and Back from break needs that seat free).
+create unique index if not exists shop_sessions_one_live_seat on public.shop_sessions (system_id, seat) where status = 'running' and not on_break;
+drop index if exists public.shop_sessions_one_running_seat;

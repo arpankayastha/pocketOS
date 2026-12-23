@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDialog } from '../../lib/dialog'
 import { supabase } from '../../lib/supabase'
-import { durLabel, isHappyDay, minutesLeft, pendingArrival, rs, sessionEnd, sessionTotal, timeLabel, useNow } from '../../lib/shop'
+import { durLabel, isHappyDay, minutesLeft, pendingArrival, rs, sessionEnd, timeLabel, useNow } from '../../lib/shop'
 import { Chips } from './ui'
 import { alarm, scheduleAlarm, speak } from '../../lib/alarm'
 import { ControllersSheet, EditSessionSheet, MoveSheet, RunRow, SessionSheet, TimerCodeSheet } from './floor/SessionRows'
@@ -9,7 +9,7 @@ import { StartSheet } from './floor/StartSheet'
 import { CollectSheet, EndSheet, ExtendSheet, FnbSheet } from './floor/PaySheets'
 import { Bookings, BookSheet } from './floor/Bookings'
 import { SlotCalendar } from './floor/Calendar'
-import { dueOf, leftLabel, useEventBookings } from './floor/common'
+import { leftLabel, useEventBookings } from './floor/common'
 import { ActionSheet } from './ui'
 import MembersCard from './floor/MembersCard'
 
@@ -99,7 +99,7 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
   // PC / controller of the same kind and the clock runs again.
   async function takeBreak(s) {
     if (!await dialog.confirm({ title: `Break time for ${s.customer_name}?`, confirmLabel: 'Start break',
-      message: `The clock stops with ${durLabel(Math.max(0, Math.round(minutesLeft(s, Date.now()))))} left and ${s.system_name} is free for others. When they're back, Slots → On break → Back from break.` })) return
+      message: `The clock stops with ${durLabel(Math.max(0, Math.round(minutesLeft(s, Date.now()))))} left and ${s.system_name} is free for others. When they're back, type their name at Start (or Slots → On break). Valid today only — if they don't come back by closing, the time left lapses.` })) return
     const { error } = await supabase.from('shop_sessions').update({ on_break: true, paused_at: new Date().toISOString() }).eq('id', s.id)
     done(error ? error.message : `${s.customer_name} is on break · ${s.system_name} is free`)
   }
@@ -194,12 +194,12 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
       {playingList.map((x) => <RunRow key={x.s.id} {...x} now={now} member={x.s.membership_id ? shop.members.find((m) => m.id === x.s.membership_id) : null} onOpen={() => openSession(x)} onStart={() => startWaiting(x.s)} />)}
       {onBreak.length > 0 && (
         <div className="card">
-          <div className="card-head"><h3>On break <span className="muted">{onBreak.length}</span></h3><span className="muted small">PC free · clock stopped</span></div>
+          <div className="card-head"><h3>On break <span className="muted">{onBreak.length}</span></h3><span className="muted small">today only · lapses at closing</span></div>
           {onBreak.map((s) => (
             <div key={s.id} className="line gx-tap" role="button" tabIndex={0} onClick={() => setSheet({ kind: 'break', session: s })} onKeyDown={(e) => { if (e.key === 'Enter') setSheet({ kind: 'break', session: s }) }}>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="gx-ellipsis">{s.customer_name}</div>
-                <div className="muted small gx-ellipsis">was on {s.system_name}{s.seat > 1 || s.system_name.startsWith('PS') ? ` C${s.seat || 1}` : ''} · break since {timeLabel(s.paused_at)} ({durLabel(Math.max(1, Math.round((now - new Date(s.paused_at)) / 60_000)))}){dueOf(s) > 0 ? ` · ${rs(dueOf(s))} to collect` : ' · paid'}</div>
+                <div className="muted small gx-ellipsis">was on {s.system_name}{s.seat > 1 || s.system_name.startsWith('PS') ? ` C${s.seat || 1}` : ''} · break since {timeLabel(s.paused_at)} ({durLabel(Math.max(1, Math.round((now - new Date(s.paused_at)) / 60_000)))})</div>
               </div>
               <b>{leftLabel(minutesLeft(s, now))} <span className="muted small">left</span></b>
             </div>
@@ -277,15 +277,15 @@ function BreakSheet({ s, now, systems, freeOf, onBack, onEnd, onClose }) {
   const tiles = systems.filter((x) => x.kind === kind && x.active !== false).flatMap((sys) => freeOf(sys).map((seat) => ({ sys, seat })))
     .sort((a, b) => (b.sys.id === s.system_id) - (a.sys.id === s.system_id))
   const left = Math.max(0, minutesLeft(s, now))
-  const bill = sessionTotal(s), due = dueOf(s)
   return (
     <ActionSheet title={`${s.customer_name} · on break`} sub={`Was on ${s.system_name} · break since ${timeLabel(s.paused_at)} (${durLabel(Math.max(1, Math.round((now - new Date(s.paused_at)) / 60_000)))})`} onClose={onClose}
       primary={<button type="button" className="btn ghost" onClick={onEnd}>End &amp; collect · not coming back</button>}>
+      {/* Owner, 23 Dec: no money here — the 8-hour pack is paid in full when they start; only the time left matters. */}
       <div className="gx-skpis">
         <div><span>Time left</span><b>{leftLabel(left)}</b></div>
-        <div><span>Bill</span><b>{rs(bill)}</b></div>
-        <div><span>To collect</span><b className={due ? 'neg' : 'pos'}>{rs(due)}</b></div>
+        <div><span>Valid</span><b>today only</b></div>
       </div>
+      <div className="muted small">Not back by closing → the time left lapses and the entry ends by itself.</div>
       <div className="caps muted">Back from break · pick where they sit</div>
       {tiles.length === 0 ? <div className="muted small">No free {kind === 'PS' ? 'PS5 controller' : 'PC'} right now.</div> : (
         <div className="gx-freegrid">
