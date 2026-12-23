@@ -201,7 +201,8 @@ export default function Floor({ shop, householdId, toast, fixedView }) {
                 <div className="gx-ellipsis">{s.customer_name}</div>
                 <div className="muted small gx-ellipsis">was on {s.system_name}{s.seat > 1 || s.system_name.startsWith('PS') ? ` C${s.seat || 1}` : ''} · break since {timeLabel(s.paused_at)} ({durLabel(Math.max(1, Math.round((now - new Date(s.paused_at)) / 60_000)))})</div>
               </div>
-              <b>{leftLabel(minutesLeft(s, now))} <span className="muted small">left</span></b>
+              {/* Owner, 23 Dec: "break wale me wahi pe option de de resume ka" — one Resume button, then pick a free PC. */}
+              <button type="button" className="btn small primary" onClick={(e) => { e.stopPropagation(); setSheet({ kind: 'break', session: s }) }}>▶ Resume · {leftLabel(minutesLeft(s, now))}</button>
             </div>
           ))}
         </div>
@@ -278,7 +279,7 @@ function BreakSheet({ s, now, systems, freeOf, onBack, onEnd, onClose }) {
     .sort((a, b) => (b.sys.id === s.system_id) - (a.sys.id === s.system_id))
   const left = Math.max(0, minutesLeft(s, now))
   return (
-    <ActionSheet title={`${s.customer_name} · on break`} sub={`Was on ${s.system_name} · break since ${timeLabel(s.paused_at)} (${durLabel(Math.max(1, Math.round((now - new Date(s.paused_at)) / 60_000)))})`} onClose={onClose}
+    <ActionSheet title={`Resume ${s.customer_name}`} sub={`Was on ${s.system_name} · break since ${timeLabel(s.paused_at)} (${durLabel(Math.max(1, Math.round((now - new Date(s.paused_at)) / 60_000)))})`} onClose={onClose}
       primary={<button type="button" className="btn ghost" onClick={onEnd}>End &amp; collect · not coming back</button>}>
       {/* Owner, 23 Dec: no money here — the 8-hour pack is paid in full when they start; only the time left matters. */}
       <div className="gx-skpis">
@@ -286,7 +287,7 @@ function BreakSheet({ s, now, systems, freeOf, onBack, onEnd, onClose }) {
         <div><span>Valid</span><b>today only</b></div>
       </div>
       <div className="muted small">Not back by closing → the time left lapses and the entry ends by itself.</div>
-      <div className="caps muted">Back from break · pick where they sit</div>
+      <div className="caps muted">Resume on · pick a free {kind === 'PS' ? 'controller' : 'PC'}</div>
       {tiles.length === 0 ? <div className="muted small">No free {kind === 'PS' ? 'PS5 controller' : 'PC'} right now.</div> : (
         <div className="gx-freegrid">
           {tiles.map((t) => (
