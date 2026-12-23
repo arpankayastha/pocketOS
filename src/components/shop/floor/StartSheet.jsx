@@ -10,7 +10,7 @@ const GROUP_NAMES = { 2: 'duo', 3: 'trio', 4: 'squad' }
 
 // Start one PC, or one or more PS5 controllers together (each controller = one customer, one timer, priced
 // per head). A booking's amount is split across its controllers as already paid online.
-export function StartSheet({ system: first, seats, freeOf, systems, booking, memberLock = null, eventBooking = null, next = null, dues, deposits = [], members = [], rates, settings, happy, householdId, onClose, onDone }) {
+export function StartSheet({ system: first, seats, freeOf, systems, booking, memberLock = null, eventBooking = null, next = null, dues, deposits = [], members = [], rates, settings, happy, householdId, onClose, onDone, breaks = [], onResumeBreak = null }) {
   // Owner: "booked PC2 but sat at PC4" — any free system of the same kind can be picked here.
   const [system, setSystem] = useState(first)
   const free = freeOf(system)
@@ -135,6 +135,22 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
       {count > 1 && picked.slice(1).map((seat) => (
         <label key={seat}>Controller {seat} · player name<input value={names[seat] || ''} onChange={(e) => setNames({ ...names, [seat]: e.target.value })} placeholder={`Optional · else ${(name.trim() || 'Walk-in')} (${picked.indexOf(seat) + 1}/${count})`} /></label>
       ))}
+      {/* Owner, 23 Dec: "2 ghante baad aaye to naam dalne pe 8 hour ka remaining select kar sake" — a customer on break
+          (Slots → Break time) is offered their remaining time here instead of a new entry. */}
+      {(() => {
+        const key = customerKey(name, phone)
+        const b = onResumeBreak && name.trim().length >= 2 && breaks.find((s) => (s.system_name?.startsWith('PS') ? 'PS' : 'PC') === system.kind
+          && (customerKey(s.customer_name, s.customer_phone) === key || s.customer_name.trim().toLowerCase() === name.trim().toLowerCase()))
+        if (!b) return null
+        const left = Math.max(0, Math.round((new Date(b.started_at).getTime() + (Number(b.minutes) + Number(b.paused_minutes || 0)) * 60_000 - new Date(b.paused_at).getTime()) / 60_000))
+        return (
+          <div className="gx-box">
+            <div><b>{b.customer_name} is on break</b> · {durLabel(left)} left of their {durLabel(b.minutes)} (was on {b.system_name})</div>
+            <button type="button" className="btn primary block" style={{ marginTop: 8 }} onClick={() => onResumeBreak(b, system, picked[0])}>Continue their {durLabel(left)} on {system.name}{(system.seats || 1) > 1 ? ` · C${picked[0]}` : ''}</button>
+            <div className="muted small" style={{ marginTop: 6 }}>Same bill and payments as before · or start a new entry below.</div>
+          </div>
+        )
+      })()}
       {owes && <div className="alert error" style={{ margin: 0 }}>{owes.name} owes {rs(owes.total)} from before · collect it in Cash → Customer dues</div>}
       <div className="caps muted">Time</div>
       {next && !booking && !eventBooking && Date.now() + mins * 60_000 > new Date(next.starts_at).getTime() && (
