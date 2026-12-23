@@ -2292,3 +2292,9 @@ select cron.schedule('break-lapse', '*/5 * * * *', 'select private.lapse_breaks(
 -- walk-in can start on a PC whose customer is on break (and Back from break needs that seat free).
 create unique index if not exists shop_sessions_one_live_seat on public.shop_sessions (system_id, seat) where status = 'running' and not on_break;
 drop index if exists public.shop_sessions_one_running_seat;
+
+-- migration extend_until_skips_break (owner, 23 Dec: "PC4 ka extend kyu nahi ho raha" — RUTUJ on break was counted as
+-- holding a PC, so "every PC is taken"): shop_extend_until leaves sessions on break out of the PC / PS5 count.
+do $$ begin
+  execute replace(pg_get_functiondef('public.shop_extend_until(uuid)'::regprocedure), 'x.status = ''running'' and x.', 'x.status = ''running'' and not x.on_break and x.');
+end $$;
