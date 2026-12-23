@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabase'
 import { qrSvg } from '../../../lib/upi'
 import { hoursLabel2, durLabel, minutesLeft, pausedMinutes, rs, sessionEnd, sessionPaid, sessionTotal, shortCode, timeLabel } from '../../../lib/shop'
 import { ActionGrid, ActionSheet, Chips, inOut, Sheet, SheetActions } from '../ui'
-import { CashIcon, ClockPlusIcon, CupIcon, MoveIcon, PauseIcon, PencilIcon, PhoneIcon, PlayIcon, QrIcon, XIcon } from '../../../lib/icons'
+import { CashIcon, ClockIcon, ClockPlusIcon, CupIcon, MoveIcon, PauseIcon, PencilIcon, PhoneIcon, PlayIcon, QrIcon, XIcon } from '../../../lib/icons'
 import CustomerFields from '../CustomerFields'
 import { dueOf, leftLabel, seatsOf1, stateOf, whereOf } from './common'
 
@@ -30,7 +30,7 @@ export function RunRow({ sys, seat, s, now, member, onOpen, onStart }) {
 }
 
 // Everything for one customer, in one sheet: the bill so far, how it was paid, and the actions.
-export function SessionSheet({ system, seat, s, now, member, bank = [], bankOn = false, onClose, onAction, onPause, onStart, onCancel }) {
+export function SessionSheet({ system, seat, s, now, member, bank = [], bankOn = false, onClose, onAction, onPause, onStart, onCancel, onBreak }) {
   const left = minutesLeft(s, now)
   const bill = sessionTotal(s), paid = sessionPaid(s), owed = Number(s.owed || 0), due = Math.max(0, bill - paid - owed)
   const how = [Number(s.paid_cash) && 'cash', Number(s.paid_online) && 'online', Number(s.paid_deposit || 0) && 'deposit'].filter(Boolean).join(' + ')
@@ -55,6 +55,8 @@ export function SessionSheet({ system, seat, s, now, member, bank = [], bankOn =
         { label: 'Move', icon: <MoveIcon />, onClick: () => onAction('move') },
         { label: 'Edit', icon: <PencilIcon />, onClick: () => onAction('edit') },
         !s.waiting && { label: s.paused_at ? 'Resume' : 'Pause', icon: s.paused_at ? <PlayIcon /> : <PauseIcon />, onClick: () => onPause(!s.paused_at) },
+        // Owner, 23 Dec: long plays (8 h) take a break — the clock stops and the PC is free for others till they're back.
+        !s.waiting && !s.paused_at && left > 0 && onBreak && { label: 'Break time', icon: <ClockIcon />, onClick: onBreak },
         { label: `Code ${shortCode(s.id)}`, icon: <QrIcon />, onClick: () => onAction('timer') },
         s.customer_phone && { label: 'Call', icon: <PhoneIcon />, href: `tel:${s.customer_phone}` },
         s.waiting && { label: 'Cancel entry', icon: <XIcon />, onClick: onCancel, danger: true },

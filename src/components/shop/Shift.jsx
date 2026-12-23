@@ -51,7 +51,7 @@ export default function Shift({ householdId, userId, toast, shop, onOpen }) {
     supabase.from('household_members').select('display_name, username, designation').eq('user_id', userId).maybeSingle().then(({ data }) => setMe(data))
   }, [userId])
 
-  const running = (shop?.sessions || []).filter((x) => x.status === 'running')
+  const running = (shop?.sessions || []).filter((x) => x.status === 'running' && !x.on_break) // on break holds no PC (23 Dec)
   const seats = (shop?.systems || []).filter((x) => x.active !== false).reduce((a, x) => a + (x.seats || 1) - (x.off_seats || []).filter((n) => n <= (x.seats || 1)).length, 0)
   const playing = running.reduce((a, x) => a + Math.max(1, Number(x.players) || 1), 0)
   const ending = running.filter((x) => !x.paused_at && minutesLeft(x, now) <= 10).sort((a, b) => minutesLeft(a, now) - minutesLeft(b, now))

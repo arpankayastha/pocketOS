@@ -2207,3 +2207,54 @@ begin
              or (length(digits) >= 3 and phone like '%' || digits || '%'))
           order by last_at desc limit 8) x), '[]');
 end $function$;
+
+-- migration session_break (owner, 23 Dec: "8 hours wale me break system rakh — koi 8 ghante continuous nahi khelega;
+-- 1-2 ghante baad aaye to continue kar sake; remaining time aur amount dikhe; Pause wala jaisa hai waisa rehne de, naya
+-- Break time"): a running session can go on Break — the clock stops (paused_at, same maths as Pause, so no time is lost)
+-- and on_break = true frees its PC / controller for others (free_systems, system_free, the PC screen leave it out).
+-- Back from break (Slots → On break) puts it on any free PC / controller of its kind and the clock runs again.
+alter table public.shop_sessions add column if not exists on_break boolean not null default false;
+
+create or replace function private.free_systems(p_household uuid, p_kind text, p_from timestamp with time zone, p_to timestamp with time zone)
+ returns integer language sql stable security definer set search_path to '' as $function$
+  select greatest(0,
+         coalesce((select sum(seats - coalesce(cardinality(off_seats), 0)) from public.shop_systems where household_id = p_household and kind = p_kind and active), 0)::int
+       - coalesce((select sum(b.players) from public.shop_bookings b where b.household_id = p_household and b.kind = p_kind
+            and b.status in ('requested', 'confirmed') and b.starts_at < p_to and b.starts_at + make_interval(mins => b.minutes) > p_from), 0)::int
+       - coalesce((select sum(greatest(1, s.players)) from public.shop_sessions s join public.shop_systems y on y.id = s.system_id
+            where s.household_id = p_household and y.kind = p_kind and s.status = 'running' and not s.on_break
+              and s.started_at < p_to and private.session_end(s) > p_from), 0)::int
+       - coalesce((select sum(case when p_kind = 'PS'
+                     then (select coalesce(max(y.seats - coalesce(cardinality(y.off_seats), 0)), 1) from public.shop_systems y where y.household_id = p_household and y.kind = 'PS' and y.active)
+                     else greatest(1, eb.players) end)
+            from public.shop_event_bookings eb join public.shop_events e on e.id = eb.event_id
+            where eb.household_id = p_household and e.system_kind = p_kind and e.format = 'slots' and eb.status = 'booked'
+              and eb.slot_start < p_to and eb.slot_start + make_interval(mins => eb.hours * e.slot_minutes) > p_from), 0)::int)
+$function$;
+
+create or replace function private.system_free(p_system uuid, p_start timestamp with time zone, p_minutes integer, p_skip uuid default null::uuid)
+ returns boolean language sql stable security definer set search_path to '' as $function$
+  select not exists (
+      select 1 from public.shop_sessions s where s.system_id = p_system and s.status = 'running' and not s.on_break
+        and private.session_end(s) > p_start and s.started_at < p_start + make_interval(mins => p_minutes))
+    and not exists (
+      select 1 from public.shop_bookings b where b.system_id = p_system and b.status in ('requested', 'confirmed')
+        and (p_skip is null or b.id <> p_skip)
+        and b.starts_at < p_start + make_interval(mins => p_minutes) and b.starts_at + make_interval(mins => b.minutes) > p_start)
+$function$;
+
+create or replace function public.public_screen(p_token text)
+ returns jsonb language plpgsql stable security definer set search_path to '' as $function$
+declare y public.shop_systems;
+begin
+  select * into y from public.shop_systems s where s.screen_token = p_token and s.active;
+  if y.id is null then raise exception 'This screen link is not valid any more. Ask the counter for the new one.'; end if;
+  return jsonb_build_object(
+    'system', jsonb_build_object('name', y.name, 'kind', y.kind, 'seats', y.seats),
+    'sessions', coalesce((select jsonb_agg(jsonb_build_object('system', s.system_name, 'seat', s.seat, 'seats', y.seats, 'started_at', s.started_at,
+        'minutes', s.minutes, 'paused_minutes', s.paused_minutes, 'paused_at', s.paused_at, 'status', s.status, 'waiting', s.waiting, 'ends_at', private.session_end(s)) order by s.seat)
+      from public.shop_sessions s
+      where s.system_id = y.id and s.started_at > now() - interval '1 day' and not s.on_break
+        and (s.status = 'running' or (s.status = 'closed' and s.ended_at > now() - interval '2 minutes'))), '[]'),
+    'now', now());
+end $function$;

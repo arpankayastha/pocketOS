@@ -9,7 +9,7 @@ export default function Dashboard({ shop, householdId, onOpen, onCounter }) {
   const now = useNow(30_000)
   const today = dayStart()
   const t = dayTotals(shop)
-  const running = shop.sessions.filter((s) => s.status === 'running')
+  const running = shop.sessions.filter((s) => s.status === 'running' && !s.on_break) // on break holds no PC (23 Dec)
   const playing = running.filter((s) => !s.waiting)
   const seats = shop.systems.reduce((a, x) => a + (x.seats || 1) - (x.off_seats || []).filter((n) => n <= (x.seats || 1)).length, 0)
   const busy = running.reduce((a, s) => a + Math.max(1, Number(s.players) || 1), 0)
