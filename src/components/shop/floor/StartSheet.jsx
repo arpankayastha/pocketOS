@@ -26,7 +26,14 @@ export function StartSheet({ system: first, seats, freeOf, systems, booking, mem
   const [mins, setMins] = useState(booking?.minutes || evMins || 60)
   const [fnb, setFnb] = useState(0)
   const [fnbOther, setFnbOther] = useState('') // owner: type any F&B amount, not only the chips
-  const [names, setNames] = useState({}) // PS5: a name for each extra controller (owner, 14 Oct), keyed by controller
+  // PS5: a name for each extra controller (owner, 14 Oct), keyed by controller. A booking's "With: A, B" note (website
+  // group booking, or + Book's optional player names — owner, 25 Dec) fills controllers 2 and 3.
+  const [names, setNames] = useState(() => {
+    const m = /With:\s*([^·]+)/.exec(booking?.note || '')
+    const list = m ? m[1].split(',').map((x) => x.replace(/[\d+\s]+$/, '').trim()).filter(Boolean) : []
+    const seatsIn = seats || []
+    return Object.fromEntries(list.slice(0, Math.max(0, seatsIn.length - 1)).map((n, i) => [seatsIn[i + 1], n]))
+  })
   const online = booking && booking.source !== 'counter' // online bookings are paid in full by UPI
   // Owner, 19 + 22 Oct: a + Book advance is the customer's deposit — it's always taken off this bill at Start
   // (staff used to mark the full bill paid and the advance was counted twice); Payment only covers the rest.

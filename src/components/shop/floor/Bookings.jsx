@@ -160,6 +160,7 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [note, setNote] = useState('')
+  const [others, setOthers] = useState(['', '']) // owner, 25 Dec: PS5 players 2 and 3 — optional names
   const [system, setSystem] = useState(null) // owner: a specific PC (PC1…PC5), or any
   const [pay, setPay] = useState('counter')
   const [adv, setAdv] = useState('')
@@ -222,7 +223,7 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
     setBusy(true); setError(null)
     // One call: the booking and its advance (kept as the customer's deposit, money in today) — rpc shop_book_counter.
     const { error } = await supabase.rpc('shop_book_counter', {
-      p_booking: { household_id: householdId, kind, starts_at: time, minutes: mins, players, customer_name: name.trim(), customer_phone: digits, system_id: kind === 'PC' ? system || null : null, amount, note: note.trim() || null, membership_id: pay === 'member' && member ? member.id : null },
+      p_booking: { household_id: householdId, kind, starts_at: time, minutes: mins, players, customer_name: name.trim(), customer_phone: digits, system_id: kind === 'PC' ? system || null : null, amount, note: [kind === 'PS' && players > 1 && others.slice(0, players - 1).some((x) => x.trim()) ? `With: ${others.slice(0, players - 1).map((x) => x.trim()).filter(Boolean).join(', ')}` : '', note.trim()].filter(Boolean).join(' · ') || null, membership_id: pay === 'member' && member ? member.id : null },
       p_advance: paid, p_mode: paid ? pay : null,
     })
     setBusy(false)
@@ -243,6 +244,9 @@ export function BookSheet({ shop, householdId, initial, onClose, onDone }) {
       {maxPlayers > 1 && (<>
         <div className="caps muted">Players · one controller each, per head</div>
         <Chips options={Array.from({ length: maxPlayers }, (_, i) => [i + 1, String(i + 1)])} value={players} onChange={(v) => { setPlayers(v); setTime(null) }} />
+        {kind === 'PS' && players > 1 && Array.from({ length: players - 1 }, (_, i) => (
+          <label key={i}>Player {i + 2} name (optional)<input value={others[i] || ''} onChange={(e) => setOthers((o) => { const n = [...o]; n[i] = e.target.value; return n })} placeholder="Optional" /></label>
+        ))}
       </>)}
       <div className="caps muted">Start time{happy ? ' · happy hours' : ''}</div>
       {!avail ? <div className="muted small">Loading…</div> : slots.length === 0 ? <div className="muted small">No more times this day.</div> : (
