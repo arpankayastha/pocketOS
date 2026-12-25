@@ -125,7 +125,7 @@ export default function Cash({ shop, householdId, toast, admin }) {
       {open?.deposit && (
         <ActionSheet title={open.deposit.name} sub={`${open.deposit.phone ? `${open.deposit.phone} · ` : ''}${rs(open.deposit.balance)} left`} onClose={() => setOpen(null)}>
           <div className="gx-details">{depositEntries(shop.deposits, open.deposit.key).map((d) => (
-            <div key={d.id}><span>{d.kind === 'use' && (d.note || '').startsWith('Deleted') ? 'Deleted' : d.kind === 'use' && (d.note || '').startsWith('Advance kept') ? 'Kept' : DEP_KIND[d.kind] || d.kind} · {whenAt(d.created_at)}{d.kind !== 'use' && d.mode ? ` · ${d.mode}` : ''}{d.entered_by ? ` · by ${d.entered_by}` : ''}{d.note && !d.note.startsWith('Deleted') ? ` · ${d.note}` : ''}</span>
+            <div key={d.id}><span>{d.kind === 'use' && (d.note || '').startsWith('Deleted') ? 'Deleted' : d.kind === 'use' && /^Advance (kept|left over)/.test(d.note || '') ? 'Kept' : DEP_KIND[d.kind] || d.kind} · {whenAt(d.created_at)}{d.kind !== 'use' && d.mode ? ` · ${d.mode}` : ''}{d.entered_by ? ` · by ${d.entered_by}` : ''}{d.note && !d.note.startsWith('Deleted') ? ` · ${d.note}` : ''}</span>
               <b className={d.kind === 'add' ? 'pos' : ''}>{d.kind === 'add' ? '+' : '−'}{rs(d.amount)}</b></div>
           ))}</div>
           <ActionGrid items={[

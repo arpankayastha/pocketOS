@@ -2298,3 +2298,27 @@ drop index if exists public.shop_sessions_one_running_seat;
 do $$ begin
   execute replace(pg_get_functiondef('public.shop_extend_until(uuid)'::regprocedure), 'x.status = ''running'' and x.', 'x.status = ''running'' and not x.on_break and x.');
 end $$;
+
+-- migration booking_advance_leftover_kept (owner, 25 Dec: "wapas deposit me automatically add ho raha — sirf Tanmay, Tejas ka
+-- rakhna"): when a + Book booking is Arrived and Start took less from its advance than was paid (bill smaller than the
+-- advance), the leftover is kept by the shop — a 'use' row "Advance left over · kept (bill was less)" linked to the
+-- booking — instead of sitting in the customer's deposit. Data, 25 Dec: SUJIT's ₹30 leftover kept the same way; HARDIK
+-- ₹90 and RISHAB ₹40 (3 Dec counter entries) deleted as not real deposits (owner).
+create or replace function private.booking_advance_leftover() returns trigger language plpgsql set search_path = '' as $$
+declare adv numeric; used numeric; bal numeric; d public.shop_deposits;
+begin
+  if new.status = 'arrived' and old.status is distinct from 'arrived' then
+    select coalesce(sum(amount), 0) into adv from public.shop_deposits where booking_id = new.id and kind = 'add';
+    if adv <= 0.5 or exists (select 1 from public.shop_deposits where booking_id = new.id and kind = 'use') then return new; end if;
+    select coalesce(sum(u.amount), 0) into used from public.shop_deposits u join public.shop_sessions s on s.id = u.session_id
+      where s.booking_id = new.id and u.kind = 'use';
+    select * into d from public.shop_deposits where booking_id = new.id and kind = 'add' order by created_at limit 1;
+    bal := public.shop_deposit_balance(d.household_id, d.customer_name, d.customer_phone);
+    if adv - used > 0.5 and coalesce(bal, 0) > 0.5 then
+      insert into public.shop_deposits (household_id, customer_name, customer_phone, kind, amount, note, booking_id)
+      values (d.household_id, d.customer_name, d.customer_phone, 'use', least(adv - used, bal), 'Advance left over · kept (bill was less)', new.id);
+    end if;
+  end if;
+  return new;
+end $$;
+create or replace trigger shop_bookings_advance_leftover after update of status on public.shop_bookings for each row execute function private.booking_advance_leftover();
